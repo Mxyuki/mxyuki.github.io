@@ -37,7 +37,22 @@
 .cherche input { width: 210px; } .cherche input::placeholder { color: #6d6a62; }
 .tri { display: flex; align-items: center; gap: 10px; font: 600 15px/1.2 var(--text); color: var(--ink-soft); }
 .tri.autre-spark span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .autre-spark select { width: 230px; }
-.buts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .buts > span { font: 600 15px/1.2 var(--text); color: var(--ink-soft); margin-right: 4px; }
+.buts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.qui { position: relative; display: flex; align-items: center; gap: 8px; } .qui > span { font: 600 15px/1.2 var(--text); color: var(--ink-soft); margin-right: 4px; }
+.qui[hidden], .qui [hidden], .eleve[hidden] { display: none; }
+.qui-b { display: flex; align-items: center; gap: 10px; min-height: 44px; min-width: 214px; max-width: 300px; padding: 0 36px 0 12px; text-align: left; color: var(--ink); border: 1.5px solid #8f897a; background: #fffdf6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2314161a' stroke-width='2'/%3E%3C/svg%3E") right 12px center / 12px 8px no-repeat; }
+.qui-b:has(img) { background-color: #f3dc8a; border-color: var(--ink); padding-left: 5px; }
+.qui-b span, .qui-liste li span { min-width: 0; } .qui-b b, .qui-b small, .qui-liste b, .qui-liste small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qui-b b, .qui-liste b { font: 700 16px/1.2 var(--text); } .qui-b small, .qui-liste small { font: 500 13px/1.25 var(--text); color: #4d4a42; }
+.qui-b img, .qui-liste img { flex: none; width: 36px; height: 36px; object-fit: cover; object-position: 50% 0; background: #cfc6ac; }
+.qui-x { width: 44px; height: 44px; background: linear-gradient(var(--ink) 0 0) center / 16px 2px no-repeat, linear-gradient(var(--ink) 0 0) center / 2px 16px no-repeat; transform: rotate(45deg); }
+.qui-liste { position: absolute; z-index: 6; top: calc(100% + 6px); left: 0; width: min(360px, 100%); min-width: min(340px, 100%); padding: 10px; background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 0 14px 34px rgb(20 22 26 / .28); }
+.qui-liste input { width: 100%; min-height: 44px; padding: 0 12px; font: 600 16px/1.2 var(--text); color: var(--ink); background: #fffdf6; border: 1.5px solid #8f897a; border-radius: 0; }
+.sheet .qui-liste ul, .qui-liste ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: min(380px, 46vh); overflow-y: auto; overscroll-behavior: contain; outline: 0; }
+.sheet .qui-liste li, .qui-liste li { display: flex; align-items: center; gap: 10px; margin: 0; padding: 5px 8px; cursor: pointer; }
+.sheet .qui-liste li.g, .qui-liste li.g { padding: 10px 8px 5px; font: 700 14px/1.2 var(--text); color: var(--ink-soft); cursor: default; }
+.qui-liste li[data-uma]:hover { background: #ece5d2; } .qui-liste li.vise { background: #e0d8c0; } .qui-liste li[aria-selected="true"] { background: #f3dc8a; }
+.sheet .eleve { margin: 16px 0 0; max-width: 80ch; font: 500 16px/1.45 var(--text); }
 .buts select { font: 600 16px/1.2 var(--text); color: var(--ink); background: #fffdf6; border: 1.5px solid #8f897a; border-radius: 0; min-height: 44px; padding: 0 10px; }
 .buts select.mis { background: #f3dc8a; border-color: var(--ink); }
 .calcul { margin-top: 14px; font: 500 16px/1.45 var(--text); } .calcul summary { cursor: pointer; width: fit-content; padding: 6px 0; font-weight: 700; color: var(--ink-soft); } .calcul summary:hover { color: var(--ink); } .sheet .calcul p { max-width: 74ch; margin: 2px 0 0; }
@@ -69,6 +84,8 @@
 .fiche .tete img { position: absolute; left: 50%; top: 0; transform: translateX(-50%); height: 100%; width: auto; max-width: none; object-fit: cover; }
 .fiche .corps { flex: 1; min-width: 0; padding: 10px 14px 11px 13px; display: flex; flex-direction: column; gap: 5px; }
 .fiche .nom { font: 800 18px/1.12 var(--display); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.fiche .quand { position: absolute; right: 18px; top: 7px; font: 500 12px/1 var(--text); color: #766d5b; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fiche .quand + .nom { margin-top: 10px; }
 .fiche small { font: 500 14px/1.2 var(--text); color: var(--ink-soft); margin-top: -3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fiche .fav { display: inline-block; width: 12px; height: 12px; margin-right: 7px; background: var(--accent); clip-path: var(--lozenge); }
 .fiche .ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
@@ -81,6 +98,14 @@
 .gems i.peut { position: relative; } .gems i.peut::after { content: ""; position: absolute; inset: 3px; clip-path: var(--lozenge); background: #fffdf6; }
 .puce { font: 700 14px/1 var(--text); padding: 4px 7px 5px; background: #ece5d2; color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .puce.fort { background: var(--ink); color: var(--ivory); }
+/* le rang d'une uma entrainee, aux couleurs du jeu */
+.puce.rg { --a: #e6e6e6; --b: #adadad; min-width: 34px; padding: 4px 9px 5px; text-align: center; font-weight: 800; color: #2b2b2b; background: linear-gradient(180deg, var(--a), var(--b)); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .45); }
+.puce.rg-f { --a: #d3d2fb; --b: #a09deb; color: #24215c; } .puce.rg-e { --a: #f1cdfb; --b: #d08aeb; color: #481459; }
+.puce.rg-d { --a: #c9ebff; --b: #7cc4f5; color: #0d3a5c; } .puce.rg-c { --a: #cdf5bd; --b: #86d86c; color: #174a0b; }
+.puce.rg-b { --a: #ffd0dc; --b: #f891ae; color: #611029; } .puce.rg-a { --a: #ffd3a8; --b: #fb9a52; color: #592100; }
+.puce.rg-s { --a: #ffeb9c; --b: #efb91f; color: #4d3200; }
+.puce.rg-ss { color: #452b00; background: linear-gradient(115deg, #f0b41a, #ffe27a 28%, #fffbe0 46%, #ffd84f 62%, #e39f0a); box-shadow: inset 0 0 0 1px #c98c00; }
+.puce.rg-u { color: #2a2440; background: linear-gradient(105deg, #ffb3d1, #ffe3a3 22%, #c9f5c4 40%, #fff 52%, #b5e6ff 66%, #cdbcff 84%, #ffb8ea); box-shadow: inset 0 0 0 1px #a99fc9; }
 .puce.bleu { background: #1f5fa8; color: #fff; } .puce.peut { background: none; color: #1f5fa8; box-shadow: inset 0 0 0 1.5px #1f5fa8; }
 .fiche .nivmax { white-space: normal; margin-top: 6px; } .nivmax b { color: var(--ink); }
 
@@ -132,6 +157,8 @@
 .lignee .mis > :last-child { padding-right: 4px; }
 .sheet .fiche .points, .fiche .points { grid-template-columns: repeat(4, auto); margin-bottom: 4px; }
 .fiche .note { display: flex; align-items: baseline; gap: 7px; margin: 2px 0 0; max-width: none; } .note b { font: 800 20px/1.1 var(--display); } .note span { font: 500 14px/1.25 var(--text); color: var(--ink-soft); }
+.fiche .note .affinite { margin-left: auto; padding: 4px 8px 5px; font-weight: 700; line-height: 1; color: #6d1f45; background: #f9d9e6; white-space: nowrap; } .note .affinite b { font: 800 15px/1 var(--text); }
+.fiche .note b { white-space: nowrap; } .fiche .note span:not(.affinite) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spark { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px 5px; font: 700 14px/1.05 var(--text); background: #ece5d2; color: var(--ink); }
 .spark.bleu { background: #1f6fb5; color: #fff; } .spark.rose { background: #b8336f; color: #fff; } .spark.vert { background: #2d7a38; color: #fff; }
 .stars.mini { width: calc(var(--n) * 12px); height: 12px; -webkit-mask-size: 12px 12px; mask-size: 12px 12px; background: #8a5a00; vertical-align: middle; } .lignee .stars.mini { position: relative; top: -2px; }
@@ -173,10 +200,14 @@
   .bascule button { padding: 0 11px; }
   .album:has(.fiches.larges) .close { background: var(--paper); }
   .album:has(.fiches.larges) .outils { position: static; }   /* barre haute : elle defile avec la page */
-  .buts { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .buts > span, .buts select[name="cm"] { grid-column: 1 / -1; } .buts select { width: 100%; }
+  .buts { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .buts select[name="cm"] { grid-column: 1 / -1; } .buts select { width: 100%; }
+  .fiche .note:has(.affinite) span:not(.affinite) { display: none; }   /* le nom est deja dans la barre */
+  .qui { width: 100%; flex-wrap: wrap; } .qui > span { width: 100%; } .qui-b { flex: 1; min-width: 0; max-width: none; } .qui-liste { width: 100%; }
   .fiches.larges .tete { width: 74px; } .lignee thead > tr > :nth-child(n+2) { width: 34px; } .stars.mini { width: calc(var(--n) * 10px); height: 10px; -webkit-mask-size: 10px 10px; mask-size: 10px 10px; } .lignee thead img { width: 28px; height: 28px; }
   .filtres { flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
   .filtres button { flex: none; }
   .fiches { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
 }
 @media (max-height: 560px) { .sheet.album .outils { position: static; } }
+/* meilleur parent : la barre est haute, sur un petit ecran elle defile avec la page */
+@media (max-width: 1100px) { .album:has(.qui:not([hidden])) .outils { position: static; } .album:has(.qui:not([hidden])) .close { background: var(--paper); } }

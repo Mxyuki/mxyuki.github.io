@@ -59,6 +59,8 @@ window.Album = (function () {
     if (i < 18) return RANG[i];
     var u = i - 18, l = "GFEDCBAS"[Math.floor(u / 10)] || "S"; return "U" + l + (u % 10 || "");
   }
+  // la couleur du rang, comme dans le jeu : G, F, E... S dore, SS dore brillant, U (UG, UF...) arc-en-ciel
+  function tagRang(r) { return tag(r, "rg rg-" + (/^SS/.test(r) ? "ss" : r[0].toLowerCase())); }
   var STATS = [["speed", "Spd"], ["stamina", "Sta"], ["power", "Pow"], ["guts", "Guts"], ["wit", "Wit"]];
 
   /* ---------- les sparks des umas entrainees ----------
@@ -90,14 +92,35 @@ window.Album = (function () {
      Une estimation de ce que l'uma et ses deux parents apportent, en moyenne, a l'uma qu'on entraine.
      Ce qui est voulu vient de db.voulus (atelier/parents.json, ecrit d'apres les guides) : la liste generale, ou celle du CM choisi.
      Les chances sont celles du jeu, par etoile : bleu 70/80/90 %, rose 1/3/5 %, skill et scenario 3/6/9 %, course 1/2/3 %,
-     tirees 2 fois par carriere et multipliees par l'affinite (moyenne supposee : x2 pour elle, la moitie pour ses parents).
+     tirees 2 fois par carriere et multipliees par l'affinite : 1 + affinite / 100. Sans uma choisie (but.uma), une moyenne : LIEN.
      POIDS suit l'ordre des guides : aptitudes (distance > terrain > style), puis skills voulus, unique, et les stats en dernier.
-       niveau : points d'un skill pas cite, utile, tres utile, indispensable ; rang : un rang d'aptitude ; stat : un point de stat */
-  var POIDS = { niveau: [1, 6, 14, 26], rang: 8, t: .8, d: 1, s: .6, stat: .1, statVoulue: 2, sansChoix: .4, reserve: .6 };
+       niveau : points d'un skill pas cite, utile, tres utile, indispensable ; rang : un rang d'aptitude ; stat : un point de stat
+       rangS : passer de A a S vaut 3 rangs ; deja : un skill que l'uma apprend deja seule */
+  var POIDS = { niveau: [1, 6, 14, 26], rang: 8, t: .8, d: 1, s: .6, stat: .1, statVoulue: 2, sansChoix: .4, reserve: .6, rangS: 3, deja: .5 };
   var LIEN = [2, 1, 1], DEPART = [0, 5, 12, 21], TIRAGE = [0, 5.5, 8.5, 14.5];
   var CHANCE = { b: [0, .7, .8, .9], p: [0, .01, .03, .05], s: [0, .03, .06, .09], n: [0, .03, .06, .09], c: [0, .01, .02, .03], u: [0, .05, .10, .15] };
-  /* but : { t: terrain, s: style, d: distance, stat }, avec les numeros des sparks */
+  /* but : { t: terrain, s: style, d: distance, stat }, avec les numeros des sparks ; uma : celle qu'on entraine ; cm : la course */
   var BUTS = [["t", "1"], ["d", "3"], ["s", "2"]];
+
+  /* ---------- l'uma qu'on entraine ---------- */
+  var ORDRE = ["11", "12", "31", "32", "33", "34", "21", "22", "23", "24"], LETTRES = "GFEDCBAS";
+  function eleve(db, but) { return but && but.uma && indexe(db, "persos").id[but.uma] || null; }
+  function aptitude(p, k) { return LETTRES.indexOf(p.ap[ORDRE.indexOf(String(k))]); }      // 0 = G ... 6 = A, 7 = S
+  function chara(id) { return Math.floor(id / 100); }                                       // 108501 = 1085, tenue 01
+  /* les points d'affinite d'un groupe d'umas : db.aff = [points, uma, uma...], on additionne les lignes ou elles sont toutes */
+  function commun(db, l) {
+    if (l.some(function (x, i) { return !x || l.indexOf(x) !== i; })) return 0;             // une uma n'a pas d'affinite avec elle-meme
+    if (!db._a) { db._a = {}; arr(db.aff).forEach(function (g, n) { g.slice(1).forEach(function (c) { (db._a[c] = db._a[c] || {})[n] = g[0]; }); }); }
+    var a = db._a[l[0]] || {}, reste = l.slice(1).map(function (c) { return db._a[c] || {}; });
+    return Object.keys(a).reduce(function (t, n) { return reste.every(function (r) { return r[n]; }) ? t + a[n] : t; }, 0);
+  }
+  /* Ce que e apporte comme parent de p, comme dans le jeu : elles deux, puis chaque trio avec un de ses parents, et 3 points par course G1
+     gagnee a la fois par e et par ce parent (e.g1). Il manque l'affinite entre les deux parents choisis, qui depend du deuxieme. */
+  function affinite(e, db, p) {
+    var c = chara(p.id), r = { elle: commun(db, [c, chara(e.id)]), trio: [0, 0], g1: [0, 0] };
+    arr(e.parents).slice(0, 2).forEach(function (q, i) { r.trio[i] = commun(db, [c, chara(e.id), chara(q)]); r.g1[i] = 3 * (arr(e.g1)[i] || 0); });
+    r.siens = [r.trio[0] + r.g1[0], r.trio[1] + r.g1[1]]; r.t = r.elle + r.siens[0] + r.siens[1]; return r;
+  }
   function sert(reserve, but) {                       // un skill reserve a autre chose que ce qu'on cherche ne sert pas
     var r = 1;
     BUTS.forEach(function (b) {
@@ -109,23 +132,29 @@ window.Album = (function () {
   function course(db, but) { return arr((db.voulus || {}).cm).filter(function (c) { return c.id === but.cm; })[0]; }
   /* a quel point un skill est voulu : { n: 0 a 3, v: sa valeur en points, sur: vaut pour tout ce qui est choisi } */
   function voulu(k, db, but) {
-    var V = db.voulus || {}, cm = course(db, but), l = cm && cm.s[k] || (V.s || {})[k], r = { n: 0, v: 0, sur: false };
-    if (!l) { r.v = POIDS.niveau[0] * sert(((db.apports || {})[k] || [])[1], but); return r; }
-    l.forEach(function (x) { var c = sert(x[1], but), v = x[0] ? POIDS.niveau[x[0]] * c : 0; if (v > r.v) r = { n: x[0], v: v, sur: c === 1 }; });
+    var V = db.voulus || {}, cm = course(db, but), l = cm && cm.s[k] || (V.s || {})[k], r = { n: 0, v: 0, sur: false }, p = eleve(db, but);
+    if (p && String(p.id) === String(k)) return r;                                          // son propre skill unique
+    if (!l) r.v = POIDS.niveau[0] * sert(((db.apports || {})[k] || [])[1], but);
+    else l.forEach(function (x) { var c = sert(x[1], but), v = x[0] ? POIDS.niveau[x[0]] * c : 0; if (v > r.v) r = { n: x[0], v: v, sur: c === 1 }; });
+    if (p && arr(p.kit).indexOf(+k) >= 0) { r.v *= POIDS.deja; r.deja = true; }
     return r;
   }
   function parent(e, db, but) {
     var r = { stats: 0, aptitudes: 0, unique: 0, skills: 0, cles: [] }, V = db.voulus || {}, cm = course(db, but), S = cm && cm.stats || (V.stats || {})[but.d || ""] || [1, 1, 1, 1, 1];
+    var p = eleve(db, but), lien = LIEN;
+    if (p) { r.aff = affinite(e, db, p); lien = [r.aff.t].concat(r.aff.siens).map(function (x) { return 1 + x / 100; }); }
     lignee(e, db).forEach(function (s) {
       var a = (db.apports || {})[s.k] || [0, [], 0], coef = 1, w = s.f === "b" || s.f === "p" ? null : voulu(s.k, db, but), skill = w ? w.v : 0, avant = r.unique + r.skills;
       if (s.f === "b") coef = POIDS.stat * S[s.k - 1] * (but.stat === s.k ? POIDS.statVoulue : 1);
       if (s.f === "p") {
         var b = BUTS.filter(function (x) { return x[1] === s.k[0]; })[0]; coef = POIDS.rang * POIDS[b[0]] * (!but[b[0]] ? POIDS.sansChoix : but[b[0]] === s.k ? 1 : 0);
-        r.aptitudes += coef * (s.t + 2) / 3;         // 1 etoile = +1 rang au depart, puis +1 rang toutes les 3 etoiles
+        // 1 etoile = +1 rang au depart, puis +1 rang toutes les 3 etoiles. Au depart on ne depasse pas A : le S se gagne pendant la carriere
+        if (!p) r.aptitudes += coef * (s.t + 2) / 3;
+        else { var manque = Math.max(0, 6 - aptitude(p, s.k)), gain = Math.min(manque, Math.floor((s.t + 2) / 3)); r.aptitudes += coef * gain; if (gain === manque) coef *= POIDS.rangS; }
       }
       s.qui.forEach(function (n, i) {
         if (!n) return; n = Math.min(3, n);
-        var c = Math.min(1, CHANCE[s.f][n] * LIEN[i]) * 2;
+        var c = Math.min(1, CHANCE[s.f][n] * lien[i]) * 2;
         if (s.f === "b") r.stats += coef * (DEPART[n] + c * TIRAGE[n]);
         else if (s.f === "p") r.aptitudes += coef * c;
         else if (s.f === "u") r.unique += i ? c * skill : skill;      // le sien est donne des le depart
@@ -154,12 +183,14 @@ window.Album = (function () {
     var T = lignes(e, db, opt), haut = T.haut, tout = haut.concat(T.bas), autres = T.autres, vides = "", but = opt.but;
     for (var i = tout.length; i < (opt.lignes || 0); i++) vides += '<tr aria-hidden="true"><th></th><td></td><td></td><td></td><td></td></tr>';
     var W = {}; if (but) autres.forEach(function (s) { W[s.k] = voulu(s.k, db, but); });
-    var genre = function (s) { var w = W[s.k]; return !w ? "" : !w.v ? ' hors" title="' + (en ? "No use for this search" : "Ne sert pas pour cette recherche") : w.n > 1 ? (w.n > 2 ? " cle" : " utile") + '" title="' + (w.n > 2 ? (en ? "Must-have for players" : "Indispensable pour les joueurs") : (en ? "Very useful" : "Très utile")) : ""; };
+    var genre = function (s) { var w = W[s.k]; return !w ? "" : !w.v ? ' hors" title="' + (en ? "No use for this search" : "Ne sert pas pour cette recherche") : w.n > 1 ? (w.n > 2 ? " cle" : " utile") + '" title="' + (w.n > 2 ? (en ? "Must-have for players" : "Indispensable pour les joueurs") : (en ? "Very useful" : "Très utile")) + (w.deja ? (en ? ", but she learns it herself" : ", mais elle l'apprend déjà seule") : "") : ""; };
     if (but) autres = autres.slice().sort(function (a, b) { return W[b.k].n - W[a.k].n || (W[b.k].v > 0) - (W[a.k].v > 0) || autres.indexOf(a) - autres.indexOf(b); });
     var siens = autres.filter(function (s) { return s.qui[0]; }), leurs = autres.filter(function (s) { return !s.qui[0]; });
     var puces = function (t, a, n) { return a.length ? "<h4>" + t + "</h4><p>" + a.map(function (s) { return '<span class="spark ' + FAMILLE[s.f][0] + genre(s) + '">' + esc(s.n) + " " + stars(n(s), "mini", n(s) + "★") + "</span>"; }).join("") + "</p>" : ""; };
     var note = "";
-    if (but) { var N2 = parent(e, db, but), nb = function (v) { return Math.round(v); }; note = '<p class="note"><b>' + nb(N2.total) + " pts</b><span>" + (en ? "as a parent" : "comme parent") + '</span></p><dl class="stats points">' + [["Aptitudes", N2.aptitudes, "#b8336f"], ["Skills", N2.skills, "#8f7f52"], ["Unique", N2.unique, "#2d7a38"], ["Stats", N2.stats, "#1f6fb5"]].map(function (x) { return '<div style="--c:' + x[2] + '"><dt>' + x[0] + "</dt><dd>" + nb(x[1]) + "</dd></div>"; }).join("") + "</dl>";
+    if (but) { var N2 = parent(e, db, but), nb = function (v) { return Math.round(v); }, el = eleve(db, but), A = N2.aff;
+      var detail = A ? (en ? "With her: " : "Avec elle : ") + A.elle + (en ? ". Through her parents: " : ". Avec ses parents : ") + A.trio.join(" + ") + (en ? ". G1 wins in common: " : ". Courses G1 en commun : ") + (A.g1[0] + A.g1[1]) + (en ? ". Her sparks pass " : ". Ses sparks passent ") + (1 + A.t / 100).toLocaleString(lang === "en" ? "en" : "fr", { maximumFractionDigits: 2 }) + (en ? " times more often." : " fois plus souvent.") : "";
+      note = '<p class="note"><b>' + nb(N2.total) + " pts</b><span>" + (el ? (en ? "for " : "pour ") + esc(el.n) : en ? "as a parent" : "comme parent") + "</span>" + (A ? '<span class="affinite" title="' + esc(detail) + '">' + (en ? "Affinity " : "Affinité ") + "<b>" + A.t + "</b></span>" : "") + '</p><dl class="stats points">' + [["Aptitudes", N2.aptitudes, "#b8336f"], ["Skills", N2.skills, "#8f7f52"], ["Unique", N2.unique, "#2d7a38"], ["Stats", N2.stats, "#1f6fb5"]].map(function (x) { return '<div style="--c:' + x[2] + '"><dt>' + x[0] + "</dt><dd>" + nb(x[1]) + "</dd></div>"; }).join("") + "</dl>";
       var noms = N2.cles.map(function (c) { return c.s.n.replace(/ [○◎]$/, "") + " " + c.s.t + "★"; }).join(", ");
       note += '<p class="cles" title="' + esc(noms) + '">' + (noms ? "<b>" + N2.cles.length + (en ? " wanted: " : N2.cles.length > 1 ? " voulus : " : " voulu : ") + "</b>" + esc(noms) : en ? "No very wanted skill" : "Aucun skill très voulu") + "</p>"; }
     return note + '<table class="lignee"><thead><tr><td></td>' + role.map(function (r, i) {
@@ -336,10 +367,11 @@ window.Album = (function () {
       {
         cle: "entrainees", titre: { fr: "Entraînées", en: "Trained" }, un: { fr: "uma entraînée", en: "trained uma" }, base: "persos", dossier: "p/", libre: true,
         sous: function (p) { return p.t; },
-        champs: [], sparks: true, tris: ["fort", "st0", "st1", "st2", "st3", "st4", "nom"],
+        champs: [], sparks: true, tris: ["fort", "date", "st0", "st1", "st2", "st3", "st4", "nom"],
         force: function (e) { return e.score || 0; },
+        quand: function (e) { return e.date; },        // la date en petit, en haut a droite
         corps: function (e, p, db, g, lang, opt) {
-          return row("rang", tag(rang(e.score || 0, db), "fort") + tag((e.score || 0).toLocaleString(lang === "en" ? "en" : "fr"))) + (opt && opt.sparks ? corpsSparks(e, db, g, lang, opt) :
+          return row("rang", tagRang(rang(e.score || 0, db)) + tag((e.score || 0).toLocaleString(lang === "en" ? "en" : "fr"))) + (opt && opt.sparks ? corpsSparks(e, db, g, lang, opt) :
             '<dl class="stats">' + arr(e.stats).map(function (v, i) { return '<div style="--c:' + teinte(STATS[i][0]) + '"><dt>' + STATS[i][1] + "</dt><dd>" + esc(v) + "</dd></div>"; }).join("") + "</dl>");
         },
         bilan: function (l, tot, lang, item, db) { var b = l.reduce(function (m, e) { return Math.max(m, e.score || 0); }, 0); return lang === "en" ? [plural(l.length, "trained uma", "trained umas"), b && "best rank " + rang(b, db)] : [plural(l.length, "uma entraînée", "umas entraînées"), b && "meilleur rang " + rang(b, db)]; }
@@ -364,9 +396,9 @@ window.Album = (function () {
 
   function image(g, l, p, e) { return pic(g, p.img || (e && l.image && l.image(p, e)) || l.dossier + p.id); }
   function fiche(g, l, e, p, db, lang, opt) {
-    var c = l.filtre ? teinte(p[l.filtre]) : "var(--accent)", leg = e && l.legende ? l.legende(p, e, lang) : "";
+    var c = l.filtre ? teinte(p[l.filtre]) : "var(--accent)", leg = e && l.legende ? l.legende(p, e, lang) : "", q = e && l.quand && l.quand(e);
     return '<li class="fiche' + (l.carte ? " carte" : "") + (l.buste ? " buste" : "") + (e ? "" : " absent") + '" style="--c:' + c + '"><div class="tete"' + (leg ? ' title="' + esc(leg) + '"' : "") + '><img alt="" loading="lazy" decoding="async" src="' + image(g, l, p, e) + '">' + (e && has(e.lv) ? '<span class="niv">' + (lang === "en" ? "Lv. " : "Niv. ") + esc(e.lv) + "</span>" : "") + "</div>" +
-      '<div class="corps"><b class="nom">' + (e && e.fav ? '<i class="fav" title="' + (lang === "en" ? "Favourite" : "Favori") + '"></i>' : "") + esc(p.n) + '</b><small>' + esc(l.sous(p, lang) || "") + "</small>" + (e ? l.corps(e, p, db, g, lang, opt) : "") + "</div></li>";
+      '<div class="corps">' + (q ? '<time class="quand" datetime="' + esc(q) + '" title="' + (lang === "en" ? "Trained on " : "Entraînée le ") + esc(jour(q, lang)) + '">' + esc(jour(q, lang, true)) + "</time>" : "") + '<b class="nom">' + (e && e.fav ? '<i class="fav" title="' + (lang === "en" ? "Favourite" : "Favori") + '"></i>' : "") + esc(p.n) + '</b><small>' + esc(l.sous(p, lang) || "") + "</small>" + (e ? l.corps(e, p, db, g, lang, opt) : "") + "</div></li>";
   }
 
   /* ---------- chargement a la demande de la base d'un jeu ---------- */
@@ -401,12 +433,13 @@ window.Album = (function () {
     rarete: { fr: "Rareté", en: "Rarity" }, ue: { fr: "UE et étoiles", en: "UE and stars" }, bond: { fr: "Affinité", en: "Affinity" }, favoris: { fr: "Favoris", en: "Favourites" },
     affiche: { fr: "Afficher", en: "Show" }, stats: { fr: "Stats", en: "Stats" }, sparks: { fr: "Sparks", en: "Sparks" }, bleus: { fr: "Étoiles bleues", en: "Blue stars" },
     max: { fr: "Niveau max possible", en: "Highest possible level" }, prix: { fr: "Prix", en: "Price" }, perso: { fr: "Perso", en: "Operator" }, sortie: { fr: "Date de sortie", en: "Release date" }, chercheSkin: { fr: "Perso ou skin", en: "Operator or skin" },
-    rating: { fr: "Rating", en: "Rating" }, parent: { fr: "Meilleur parent", en: "Best parent" }, parentAide: { fr: "Meilleur parent pour", en: "Best parent for" },
+    rating: { fr: "Rating", en: "Rating" }, date: { fr: "Date d'obtention", en: "Date trained" }, parent: { fr: "Meilleur parent", en: "Best parent" }, parentAide: { fr: "Meilleur parent pour", en: "Best parent for" }, nImporte: { fr: "N'importe quelle uma", en: "Any uma" }, chercheUma: { fr: "Chercher une uma", en: "Search an uma" },
+    tiennes: { fr: "Tes umas", en: "Owned umas" }, autresUmas: { fr: "Les autres", en: "The others" }, enlever: { fr: "Enlever l'uma choisie", en: "Clear the chosen uma" }, aff: { fr: "Affinité", en: "Affinity" },
     t: { fr: "Terrain", en: "Surface" }, d: { fr: "Distance", en: "Distance" }, s: { fr: "Style", en: "Style" }, stat: { fr: "Stat", en: "Stat" },
     calcul: { fr: "Comment c'est noté ?", en: "How is this scored?" },
     calculTexte: {
-      fr: "Les points estiment ce que l'uma et ses deux parents apportent en moyenne, avec les chances du jeu pour chaque étoile. L'ordre suit les guides des joueurs : les aptitudes d'abord (distance, puis terrain, puis style), ensuite les skills voulus pour cette course, le skill unique, et les stats en dernier. Un skill indispensable vaut 26 points s'il passe à coup sûr, un très utile 14, un utile 6, les autres presque rien. Un skill réservé à un autre terrain, une autre distance ou un autre style compte zéro. L'affinité avec l'uma entraînée n'est pas comptée, elle change à chaque fois.",
-      en: "Points estimate what the uma and her two parents bring on average, using the game's odds for each star. The order follows player guides: aptitudes first (distance, then surface, then style), then the skills wanted for this race, the unique skill, and stats last. A must-have skill is worth 26 points if it is sure to pass, a very useful one 14, a useful one 6, the rest almost nothing. A skill tied to another surface, distance or style counts for nothing. Affinity with the trainee is not included, since it changes every time."
+      fr: "Les points estiment ce que l'uma et ses deux parents apportent en moyenne, avec les chances du jeu pour chaque étoile. L'ordre suit les guides des joueurs : les aptitudes d'abord (distance, puis terrain, puis style), ensuite les skills voulus pour cette course, le skill unique, et les stats en dernier. Un skill indispensable vaut 26 points s'il passe à coup sûr, un très utile 14, un utile 6, les autres presque rien. Un skill réservé à un autre terrain, une autre distance ou un autre style compte zéro. Si tu choisis une uma, les points utilisent sa vraie affinité avec chaque parent : les valeurs du serveur Global, plus 3 points par course G1 gagnée en commun. Une aptitude déjà en A ne compte plus que pour sa chance de passer en S, et un skill qu'elle apprend déjà seule compte moitié moins. L'affinité entre tes deux parents n'est pas comptée, elle dépend du deuxième que tu prends.",
+      en: "Points estimate what the uma and her two parents bring on average, using the game's odds for each star. The order follows player guides: aptitudes first (distance, then surface, then style), then the skills wanted for this race, the unique skill, and stats last. A must-have skill is worth 26 points if it is sure to pass, a very useful one 14, a useful one 6, the rest almost nothing. A skill tied to another surface, distance or style counts for nothing. If you pick an uma, points use her real affinity with each parent: the Global server values, plus 3 points for each G1 race won by both. An aptitude already at A only counts for its chance to reach S, and a skill she already learns herself counts half. Affinity between the two parents is not included, since it depends on the second one you pick."
     },
     cm: { fr: "Sans course précise", en: "No specific race" }, cmNom: { fr: "Course", en: "Race" }, guides: { fr: "Guides suivis : ", en: "Guides followed: " },
     veulent: { fr: "Ce que les joueurs veulent", en: "What players want" }, cle3: { fr: "Indispensable", en: "Must-have" }, cle2: { fr: "Très utile", en: "Very useful" }, unique: { fr: "Unique", en: "Unique" },
@@ -417,11 +450,12 @@ window.Album = (function () {
     source: { fr: "Données et images : ", en: "Data and images: " }
   };
   function monte(box, g, lang, global) {
-    var L = listes(g), cur = L[0], q = "", f = "", tri = "", manque = false, avant = "", vue = "stats", sp = "", but = {}, connus = [], db;
+    var L = listes(g), cur = L[0], q = "", f = "", tri = "", manque = false, avant = "", vue = "stats", sp = "", but = {}, connus = [], db, vise = -1;
     var T = function (k) { return esc(tr(U[k], lang)); };
     box.innerHTML = '<p class="album-info">' + T("charge") + "</p>";
-    return charge(g).then(function (d) { db = d; var c = arr((d.voulus || {}).cm)[0]; if (c) but = { cm: c.id, t: c.t, d: c.d }; cadre(); }, function () { box.innerHTML = '<p class="album-info">' + T("panne") + "</p>"; });
+    return charge(g).then(function (d) { db = d; depart(); cadre(); }, function () { box.innerHTML = '<p class="album-info">' + T("panne") + "</p>"; });
 
+    function depart() { var c = arr((db.voulus || {}).cm)[0]; but = c ? { cm: c.id, t: c.t, d: c.d } : {}; }
     function miens() { return possede(g, cur).map(function (e) { return { e: e, p: trouve(db, cur, e) }; }).filter(function (x) { return x.p; }); }
     function sparks() { return !!cur.sparks && vue !== "stats"; }
     function parents() { return !!cur.sparks && vue === "parent"; }
@@ -433,9 +467,11 @@ window.Album = (function () {
         '<label class="tri"><span>' + T("trier") + "</span><select></select></label>" +
         '<div class="filtres" role="group"></div>' +
         '<label class="tri autre-spark"><span>' + T("autreSpark") + "</span><select></select></label>" +
+        '<div class="qui"><span>' + T("parentAide") + '</span><button type="button" class="qui-b" aria-haspopup="listbox" aria-expanded="false"></button><button type="button" class="qui-x" title="' + T("enlever") + '" aria-label="' + T("enlever") + '"></button>' +
+        '<div class="qui-liste" hidden><input type="search" role="combobox" aria-expanded="true" aria-controls="qui-umas" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="' + T("chercheUma") + '" aria-label="' + T("chercheUma") + '"><ul id="qui-umas" role="listbox" tabindex="-1" aria-label="' + T("chercheUma") + '"></ul></div></div>' +
         '<div class="buts" role="group" aria-label="' + T("parentAide") + '"></div>' +
         '<label class="manque"><input type="checkbox"><i></i><span></span></label></div>' +
-        '<details class="calcul veut"' + (window.innerWidth > 700 ? " open" : "") + "><summary></summary><div></div></details>" +
+        '<p class="eleve" aria-live="polite" hidden></p><details class="calcul veut"' + (window.innerWidth > 700 ? " open" : "") + "><summary></summary><div></div></details>" +
         '<details class="calcul"><summary>' + T("calcul") + "</summary><p>" + T("calculTexte") + "</p>" + (db.voulus ? "<p>" + T("guides") + db.voulus.src.map(function (s) { return '<a href="' + esc(s[1]) + '" target="_blank" rel="noopener">' + esc(s[0]) + "</a>"; }).join(", ") + " (" + esc(jour(db.voulus.maj, lang)) + ").</p>" : "") + "</details>" +
         '<ul class="fiches"></ul><p class="album-pied">' + T("source") + '<a href="' + esc(db.src[1]) + '" target="_blank" rel="noopener">' + esc(db.src[0]) + "</a>.</p>";
       box.querySelector(".cherche input").oninput = function () { q = plain(this.value); peint(); };
@@ -448,14 +484,55 @@ window.Album = (function () {
       };
       box.querySelector(".manque input").onchange = function () { manque = this.checked; if (manque) avant = tri; else tri = avant; outils(); peint(); };
       box.querySelector(".outils").onclick = function (e) {
-        var b = e.target.closest("button"); if (!b) return;
+        var b = e.target.closest("button"); if (!b || b.closest(".qui")) return;
         if (b.dataset.liste) { cur = L[+b.dataset.liste]; f = ""; tri = avant = ""; sp = ""; outils(); }
         else if (b.dataset.vue) { vue = b.dataset.vue; tri = ""; sp = ""; outils(); }
         else if (b.dataset.sp !== undefined) return choisit(b.dataset.sp);
         else if (b.dataset.f !== undefined) f = b.dataset.f;
         peint();
       };
-      outils(); peint();
+      choix(); outils(); peint();
+    }
+    /* ---------- le choix de l'uma a entrainer : un bouton, une recherche et la liste ---------- */
+    function choix() {
+      var Q = box.querySelector(".qui"), B = Q.querySelector(".qui-b"), P = Q.querySelector(".qui-liste"), I = P.querySelector("input"), U1 = P.querySelector("ul");
+      var ouvre = function (o) { if (P.hidden === !o) return; P.hidden = !o; B.setAttribute("aria-expanded", String(o)); if (o) { I.value = ""; liste(); I.focus({ preventScroll: true }); P.scrollIntoView({ block: "nearest" }); } };
+      var prend = function (id) { ouvre(false); pour(id); B.focus({ preventScroll: true }); };
+      var marque = function (n) {
+        var l = U1.querySelectorAll("[data-uma]"); vise = l.length ? (n + l.length) % l.length : -1;
+        Array.prototype.forEach.call(l, function (x, i) { x.classList.toggle("vise", i === vise); });
+        if (l[vise]) { l[vise].scrollIntoView({ block: "nearest" }); I.setAttribute("aria-activedescendant", l[vise].id); } else I.removeAttribute("aria-activedescendant");
+      };
+      function liste() {
+        var m = plain(I.value), eus = {}, def = L.filter(function (l) { return l.cle === "persos"; })[0];
+        possede(g, def).forEach(function (e) { var p = trouve(db, def, e); if (p) eus[p.id] = 1; });
+        var tout = sortis(db, def, global).filter(function (p) { return p.ap && (!m || nomme(p, m)); });
+        U1.innerHTML = [["tiennes", tout.filter(function (p) { return eus[p.id]; })], ["autresUmas", tout.filter(function (p) { return !eus[p.id]; })]].map(function (x) {
+          return x[1].length ? '<li class="g" role="presentation">' + T(x[0]) + "</li>" + x[1].map(function (p) {
+            return '<li role="option" id="qui-' + p.id + '" data-uma="' + p.id + '" aria-selected="' + (p.id === but.uma) + '"><img alt="" loading="lazy" decoding="async" src="' + pic(g, "p/" + p.id) + '"><span><b>' + esc(p.n) + "</b><small>" + esc(p.t || "") + "</small></span></li>";
+          }).join("") : "";
+        }).join("") || '<li class="g" role="presentation">' + T("rien") + "</li>";
+        U1.scrollTop = 0; marque(0);
+      }
+      B.onclick = function () { ouvre(P.hidden); };
+      Q.querySelector(".qui-x").onclick = function () { prend(""); };
+      I.oninput = liste;
+      I.onkeydown = function (e) {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") marque(vise + (e.key === "ArrowDown" ? 1 : -1));
+        else if (e.key === "Enter") { var l = U1.querySelectorAll("[data-uma]")[vise]; if (l) prend(+l.dataset.uma); }
+        else return;
+        e.preventDefault();
+      };
+      Q.onkeydown = function (e) { if (e.key === "Escape" && !P.hidden) { e.preventDefault(); e.stopPropagation(); ouvre(false); B.focus({ preventScroll: true }); } };
+      U1.onclick = function (e) { var l = e.target.closest("[data-uma]"); if (l) prend(+l.dataset.uma); };
+      Q.addEventListener("focusout", function (e) { if (!Q.contains(e.relatedTarget)) ouvre(false); });
+    }
+    // une uma choisie regle le terrain, la distance et le style ; la course reste si elle lui va
+    function pour(id) {
+      var p = id && indexe(db, "persos").id[id];
+      if (!p) depart();
+      else { var c = course(db, but); but = { uma: p.id, t: String(p.po[0]), d: String(p.po[1]), s: String(p.po[2]), cm: but.cm }; if (!c || c.t !== but.t || c.d !== but.d) but.cm = ""; }
+      tri = "parent"; outils(); peint();
     }
     // un spark choisi met en tete celles qui en ont le plus
     function choisit(k) { sp = k; tri = "spark"; outils(); peint(); }
@@ -465,18 +542,20 @@ window.Album = (function () {
       var fav = function (x) { return x.e.fav ? 1 : 0; }, r = function (x) { return cur.rar(x.p); };
       if (/^st\d$/.test(k)) return { v: function (x) { return [arr(x.e.stats)[+k[2]] || 0]; } };
       if (k === "nom") return { v: function () { return []; }, s: function (x) { return x.p.n; } };
+      if (k === "date") return { v: function (x) { return [+String(x.e.date || "").replace(/-/g, "") || 0, x.e.score || 0]; }, g: function (x) { return x.e.date ? mois(x.e.date, lang) : lang === "en" ? "No date" : "Sans date"; } };
       if (k === "max") return { v: function (x) { return [nivMax(x.p, lbPeut(x.e)), cur.force(x.e, x.p)]; }, g: function (x) { return (lang === "en" ? "Max Lv. " : "Niv. max ") + nivMax(x.p, lbPeut(x.e)); } };
       if (k === "perso") return { v: function () { return []; } };
       if (k === "prix") return { v: function (x) { return [PRIX.indexOf(x.p.cat)]; }, g: function (x) { return nom(x.p.cat, lang); } };
       if (k === "sortie") return { v: function (x) { return [+x.p.date.replace(/-/g, "") || 0]; }, g: function (x) { return x.p.date.slice(0, 4) || (lang === "en" ? "Elite skins" : "Skins d'élite"); } };
       if (k === "parent") {
         // d'abord celles qui ont toutes les aptitudes demandees
-        var A = BUTS.map(function (b) { return but[b[0]]; }).filter(Boolean), a = function (x) { var l = lignee(x.e, db); return count(A, function (i) { return etoiles(l, i) > 0; }); }, en = lang === "en";
+        var E = eleve(db, but), A = BUTS.map(function (b) { return but[b[0]]; }).filter(Boolean).filter(function (k) { return !E || aptitude(E, k) < 6; }), a = function (x) { var l = lignee(x.e, db); return count(A, function (i) { return etoiles(l, i) > 0; }); }, en = lang === "en";
         return { v: function (x) { return [a(x), Math.round(parent(x.e, db, but).total), x.e.score || 0]; }, g: A.length && function (x) {
           var n = a(x), noms = A.map(function (i) { return spark(db, i).n; }).join(" + ");
           return n === A.length ? noms : !n ? (en ? "Without " : "Sans ") + noms : en ? plural(A.length - n, "aptitude missing", "aptitudes missing") : "Il manque " + plural(A.length - n, "aptitude", "aptitudes");
         } };
       }
+      if (k === "aff") return { v: function (x) { return [affinite(x.e, db, eleve(db, but)).t, Math.round(parent(x.e, db, but).total)]; } };
       if (k === "spark") {
         var mis = cherches().ks;
         return mis.length
@@ -519,9 +598,12 @@ window.Album = (function () {
       connus = [];
       if (cur.sparks) { var m = {}; mine.forEach(function (x) { lignee(x.e, db).forEach(function (s) { if (!m[s.k]) connus.push(m[s.k] = { k: s.k, n: s.n, f: s.f, max: 0 }); m[s.k].max = Math.max(m[s.k].max, s.t); }); }); }
       $(".bascule").hidden = !connus.length;
-      Array.prototype.forEach.call(box.querySelectorAll(".buts, .calcul"), function (x) { x.hidden = !parents(); });
+      Array.prototype.forEach.call(box.querySelectorAll(".qui, .buts, .calcul"), function (x) { x.hidden = !parents(); });
+      var E = parents() && eleve(db, but); $(".qui-x").hidden = !E; $(".eleve").hidden = !E;
+      $(".qui-b").innerHTML = E ? '<img alt="" src="' + pic(g, "p/" + E.id) + '"><span><b>' + esc(E.n) + "</b><small>" + esc(E.t || "") + "</small></span>" : "<span><b>" + T("nImporte") + "</b></span>";
+      if (E) $(".eleve").innerHTML = resume(E, mine);
       if (parents()) veut();
-      if (parents()) $(".buts").innerHTML = "<span>" + T("parentAide") + "</span>" + (db.voulus ? '<select name="cm" aria-label="' + T("cmNom") + '"' + (but.cm ? ' class="mis"' : "") + '><option value="">' + T("cm") + "</option>" + db.voulus.cm.map(function (c) { return '<option value="' + c.id + '"' + (c.id === but.cm ? " selected" : "") + ">" + esc(c.nom + ", " + c.ou) + "</option>"; }).join("") + "</select>" : "") + [["t", ["11", "12"]], ["d", ["31", "32", "33", "34"]], ["s", ["21", "22", "23", "24"]], ["stat", ["1", "2", "3", "4", "5"]]].map(function (b) {
+      if (parents()) $(".buts").innerHTML = (db.voulus ? '<select name="cm" aria-label="' + T("cmNom") + '"' + (but.cm ? ' class="mis"' : "") + '><option value="">' + T("cm") + "</option>" + db.voulus.cm.map(function (c) { return '<option value="' + c.id + '"' + (c.id === but.cm ? " selected" : "") + ">" + esc(c.nom + ", " + c.ou) + "</option>"; }).join("") + "</select>" : "") + [["t", ["11", "12"]], ["d", ["31", "32", "33", "34"]], ["s", ["21", "22", "23", "24"]], ["stat", ["1", "2", "3", "4", "5"]]].map(function (b) {
         return '<select name="' + b[0] + '" aria-label="' + T(b[0]) + '"' + (but[b[0]] ? ' class="mis"' : "") + '><option value="">' + T(b[0]) + "</option>" + b[1].map(function (k) { return '<option value="' + k + '"' + (but[b[0]] === k ? " selected" : "") + ">" + esc(spark(db, k).n) + "</option>"; }).join("") + "</select>";
       }).join("");
       $(".filtres").innerHTML = parents() ? "" : S ? [""].concat(connus.filter(function (s) { return s.f === "b"; }).map(function (s) { return s.k; }).sort()).map(function (k) {
@@ -532,11 +614,19 @@ window.Album = (function () {
         var l = connus.filter(function (s) { return s.f === k; }).sort(function (a, b) { return k === "p" ? a.k - b.k : a.n.localeCompare(b.n); });
         return l.length ? '<optgroup label="' + esc(tr(FAMILLE[k][1], lang)) + '">' + l.map(function (s) { return '<option value="' + s.k + '"' + (s.k === sp ? " selected" : "") + ">" + esc(s.n) + " (max " + s.max + "★)</option>"; }).join("") + "</optgroup>" : "";
       }).join("");
-      var libres = cur.libre ? [] : absents(), o = parents() ? ["parent", "fort", "nom"] : S ? ["spark", "fort", "nom"] : manque && !cur.libre && !cur.galerie ? ["rarete", "nom"] : cur.tris; if (o.indexOf(tri) < 0) tri = o[0];
+      var libres = cur.libre ? [] : absents(), o = parents() ? ["parent"].concat(E ? ["aff"] : [], ["fort", "nom"]) : S ? ["spark", "fort", "nom"] : manque && !cur.libre && !cur.galerie ? ["rarete", "nom"] : cur.tris; if (o.indexOf(tri) < 0) tri = o[0];
       $(".tri select").innerHTML = o.map(function (k) { return '<option value="' + k + '"' + (k === tri ? " selected" : "") + ">" + esc(nomTri(k)) + "</option>"; }).join("");
       $(".manque").hidden = !libres.length; $(".manque span").textContent = tr(U.manque, lang) + " (" + libres.length + ")";
       $(".cherche input").placeholder = tr(U[S ? "chercheSpark" : cur.galerie ? "chercheSkin" : "court"], lang);
       $(".fiches").classList.toggle("larges", S); $(".fiches").classList.toggle("galerie", !!cur.galerie);
+    }
+    /* l'uma choisie en une phrase : ses aptitudes pour ce qu'on cherche, sa croissance, et celles qui ne peuvent pas etre ses parents */
+    function resume(p, mine) {
+      var en = lang === "en", et = function (l) { return l.length > 1 ? l.slice(0, -1).join(", ") + (en ? " and " : " et ") + l[l.length - 1] : l[0]; }, dp = en ? ": " : " : ";
+      var ap = BUTS.map(function (b) { return but[b[0]]; }).filter(Boolean).map(function (k) { return esc(spark(db, k).n) + " <b>" + LETTRES[aptitude(p, k)] + "</b>"; });
+      var cr = p.cr.map(function (v, i) { return v ? spark(db, i + 1).n + " +" + v + (en ? "%" : " %") : ""; }).filter(Boolean), n = count(mine, function (x) { return chara(x.p.id) === chara(p.id); });
+      return "<b>" + esc(p.n) + "</b>" + dp + ap.join(", ") + "." + (cr.length ? " " + (en ? "Grows faster in " : "Elle progresse plus vite en ") + esc(et(cr)) + "." : "") +
+        (n ? " " + (en ? plural(n, "trained " + p.n + " is", "trained " + p.n + " are") + " hidden: an uma cannot be her own parent." : plural(n, esc(p.n) + " entraînée est cachée", esc(p.n) + " entraînées sont cachées") + " : une uma ne peut pas être son propre parent.") : "");
     }
     /* la liste des skills voulus pour ce qui est choisi, avec le nombre d'umas qui l'ont */
     function veut() {
@@ -557,9 +647,11 @@ window.Album = (function () {
       var mine = miens(), S = sparks(), seuls = manque && !cur.libre, c = cherches(), R = regleTri(tri);
       var tot = sortis(db, cur, global).length + (global ? count(mine, function (x) { return x.p.gl === 0; }) : 0);
       box.querySelector(".bilan").textContent = cur.bilan(mine.map(function (x) { return x.e; }), tot, lang, function (e) { return trouve(db, cur, e); }, db).filter(Boolean).join(", ") + ".";
+      var E = parents() && eleve(db, but);
       var l = (seuls ? absents().map(function (p) { return { e: {}, p: p }; }) : mine).filter(function (x) {
         if (f && x.p[cur.filtre] !== f) return false;
         if (!S) return !q || nomme(x.p, q);
+        if (E && chara(x.p.id) === chara(E.id)) return false;
         if (parents() && but.stat && !estUne(lignee(x.e, db), but.stat)) return false;
         if (c.ks.length && meilleur(lignee(x.e, db), c.ks) >= (c.min || 1)) return !sp || !q || nomme(x.p, q);
         return !sp && (!q || !!c.mot && nomme(x.p, c.mot));
@@ -581,7 +673,8 @@ window.Album = (function () {
       presse("liste", String(L.indexOf(cur))); presse("f", f); presse("vue", vue); presse("sp", sp);
     }
   }
-  function jour(s, lang) { var d = new Date(s + "T12:00:00"); return isNaN(d) ? s : d.toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "long", year: "numeric" }); }
+  function jour(s, lang, court) { var d = new Date(s + "T12:00:00"); return isNaN(d) ? s : d.toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", !court ? { day: "numeric", month: "long", year: "numeric" } : lang === "en" ? { day: "numeric", month: "short", year: "numeric" } : { day: "2-digit", month: "2-digit", year: "numeric" }); }
+  function mois(s, lang) { var d = new Date(s + "T12:00:00"), t = isNaN(d) ? s : d.toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", { month: "long", year: "numeric" }); return t.charAt(0).toUpperCase() + t.slice(1); }
 
   return { jeux: J, monte: monte, listes: listes, donnees: donnees, charge: charge, trouve: trouve, arme: arme, fiche: fiche, image: image, tenue: tenue, prix: PRIX, nomTenue: nomTenue, jour: jour, plain: plain, nom: nom, teinte: teinte, esc: esc, pic: pic };
 })();
