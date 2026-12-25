@@ -59,22 +59,15 @@ window.SITE = {
      ------------------------------------------------------------ */
   games: [
     {
-      id: "blue-archive",
-      name: "Blue Archive",
-      title: ["BLUE", "ARCHIVE"],
+      id: "uma-musume",
+      name: "Uma Musume",
+      title: ["UMA", "MUSUME"],
       side: "right",
-      info: {
-        rows: [],
-        text: "",
-        links: []
-      },
+      info: { rows: [], text: "", links: [] },
       characters: [
-        { name: "Mari", native: "伊落マリー", img: "home/img/mari.webp", thumb: "home/img/t-mari.webp",
-          ratio: 1329 / 1900, h: 128, x: -1, anchor: "top", palette: "sky",
-          mobile: { w: 104, x: -2, y: -1 }, artist: "", artistUrl: "" },
-        { name: "Seia", native: "百合園セイア", img: "home/img/seia.webp", thumb: "home/img/t-seia.webp",
-          ratio: 1553 / 1640, h: 106, x: -7, anchor: "top", palette: "periwinkle",
-          mobile: { w: 142, x: -5, y: -1 }, artist: "", artistUrl: "" }
+        { name: "Daiichi Ruby", native: "ダイイチルビー", img: "home/img/ruby.webp", thumb: "home/img/t-ruby.webp",
+          ratio: 1316 / 1420, h: 104, x: -9, anchor: "top", palette: "turf",
+          mobile: { w: 118, x: -4, y: -1 }, artist: "", artistUrl: "" }
       ]
     },
     {
@@ -100,11 +93,30 @@ window.SITE = {
       ]
     },
     {
+      id: "blue-archive",
+      name: "Blue Archive",
+      title: ["BLUE", "ARCHIVE"],
+      side: "right",
+      info: {
+        rows: [],
+        text: "",
+        links: []
+      },
+      characters: [
+        { name: "Mari", native: "伊落マリー", img: "home/img/mari.webp", thumb: "home/img/t-mari.webp",
+          ratio: 1329 / 1900, h: 128, x: -1, anchor: "top", palette: "sky",
+          mobile: { w: 104, x: -2, y: -1 }, artist: "", artistUrl: "" },
+        { name: "Seia", native: "百合園セイア", img: "home/img/seia.webp", thumb: "home/img/t-seia.webp",
+          ratio: 1553 / 1640, h: 106, x: -7, anchor: "top", palette: "periwinkle",
+          mobile: { w: 142, x: -5, y: -1 }, artist: "", artistUrl: "" }
+      ]
+    },
+    {
       id: "endfield",
       name: "Arknights: Endfield",
       short: "Endfield",                 // nom court pour le sommaire
       title: ["ENDFIELD"],
-      side: "right",
+      side: "left",
       palette: "industrial",
       info: { rows: [], text: "", links: [] },
       characters: [
@@ -117,7 +129,7 @@ window.SITE = {
       id: "memento-mori",
       name: "Memento Mori",
       title: ["MEMENTO", "MORI"],
-      side: "left",
+      side: "right",
       palette: "wine",
       info: { rows: [], text: "", links: [] },
       characters: [
@@ -125,18 +137,6 @@ window.SITE = {
         { name: "Primavera", native: "プリマヴェーラ", img: "home/img/primavera.webp", thumb: "home/img/t-primavera.webp",
           ratio: 1, h: 104, x: -6, anchor: "bottom", drop: 3, soft: true, palette: "wine",
           mobile: { w: 124, x: -16, y: 1 }, artist: "", artistUrl: "" }
-      ]
-    },
-    {
-      id: "uma-musume",
-      name: "Uma Musume",
-      title: ["UMA", "MUSUME"],
-      side: "right",
-      info: { rows: [], text: "", links: [] },
-      characters: [
-        { name: "Daiichi Ruby", native: "ダイイチルビー", img: "home/img/ruby.webp", thumb: "home/img/t-ruby.webp",
-          ratio: 1316 / 1420, h: 104, x: -9, anchor: "top", palette: "turf",
-          mobile: { w: 118, x: -4, y: -1 }, artist: "", artistUrl: "" }
       ]
     }
   ],

@@ -54,16 +54,62 @@ window.Album = (function () {
   }
   var STATS = [["speed", "Spd"], ["stamina", "Sta"], ["power", "Pow"], ["guts", "Guts"], ["wit", "Wit"]];
 
+  /* ---------- les sparks des umas entrainees ----------
+     Un spark = un nombre dont les 2 derniers chiffres sont les etoiles : 103 = Speed (1), 3 etoiles.
+     Le total additionne l'uma et ses deux parents, comme on en parle en jeu : 3 + 3 + 3 = "9 etoiles". */
+  var FAMILLE = {
+    b: ["bleu", { fr: "Stats", en: "Stats" }], p: ["rose", { fr: "Aptitudes", en: "Aptitudes" }], u: ["vert", { fr: "Sparks uniques", en: "Unique sparks" }],
+    s: ["", { fr: "Skills", en: "Skills" }], c: ["", { fr: "Courses", en: "Races" }], n: ["", { fr: "Scénarios", en: "Scenarios" }]
+  };
+  function spark(db, k) {
+    if (!db._s) { db._s = {}; Object.keys(db.sparks || {}).forEach(function (f) { Object.keys(db.sparks[f]).forEach(function (i) { db._s[i] = { k: i, n: db.sparks[f][i], f: f }; }); }); }
+    return db._s[k] || { k: String(k), n: "Spark " + k, f: "n" };
+  }
+  var vus = new WeakMap();
+  /* [{ k, n, f, qui: [elle, parent 1, parent 2], t: total }], les plus etoiles d'abord dans chaque famille */
+  function lignee(e, db) {
+    if (vus.has(e)) return vus.get(e);
+    var m = {}, r = [];
+    arr(e.sparks).slice(0, 3).forEach(function (l, i) {
+      arr(l).forEach(function (x) { var k = Math.floor(x / 100), s = m[k]; if (!s) { s = m[k] = Object.assign({ qui: [0, 0, 0], t: 0 }, spark(db, k)); r.push(s); } s.qui[i] += x % 100; s.t += x % 100; });
+    });
+    var o = Object.keys(FAMILLE);
+    r.sort(function (a, b) { return o.indexOf(a.f) - o.indexOf(b.f) || b.t - a.t || b.qui[0] - a.qui[0] || a.n.localeCompare(b.n); });
+    vus.set(e, r); return r;
+  }
+  function etoiles(l, k) { return l.reduce(function (n, s) { return s.k === k ? n + s.t : n; }, 0); }
+  function famille(l, f) { return l.reduce(function (n, s) { return s.f === f ? n + s.t : n; }, 0); }
+  /* mis : les sparks cherches, montres en premier */
+  function corpsSparks(e, db, g, lang, mis) {
+    var l = lignee(e, db), en = lang === "en"; mis = arr(mis);
+    if (!l.length) return '<p class="sans">' + (en ? "Sparks not imported yet" : "Sparks pas encore importés") + "</p>";
+    var P = [e.id].concat(arr(e.parents)), role = en ? ["Herself", "Parent 1", "Parent 2"] : ["Elle", "Parent 1", "Parent 2"], persos = indexe(db, "persos").id;
+    var haut = l.filter(function (s) { return mis.indexOf(s.k) >= 0; }), reste = l.filter(function (s) { return haut.indexOf(s) < 0; });
+    var lignes = haut.concat(reste.filter(function (s) { return s.f === "b" || s.f === "p"; })), autres = reste.filter(function (s) { return s.f !== "b" && s.f !== "p"; });
+    var siens = autres.filter(function (s) { return s.qui[0]; }), leurs = autres.filter(function (s) { return !s.qui[0]; });
+    var puces = function (t, a, n) { return a.length ? "<h4>" + t + "</h4><p>" + a.map(function (s) { return '<span class="spark ' + FAMILLE[s.f][0] + '">' + esc(s.n) + " " + stars(n(s), "mini", n(s) + "★") + "</span>"; }).join("") + "</p>" : ""; };
+    return '<table class="lignee"><thead><tr><td></td>' + role.map(function (r, i) {
+      var q = persos[P[i]], t = r + (q ? (en ? ": " : " : ") + q.n + (q.t ? " (" + q.t + ")" : "") : "");
+      return '<th scope="col" title="' + esc(t) + '">' + (q ? '<img alt="' + esc(t) + '" loading="lazy" src="' + pic(g, "p/" + q.id) + '">' : "<span>" + esc(r) + "</span>") + "</th>";
+    }).join("") + '<th scope="col">Total</th></tr></thead><tbody>' + lignes.map(function (s) {
+      return "<tr" + (haut.indexOf(s) >= 0 ? ' class="mis"' : "") + '><th scope="row"><span class="spark ' + FAMILLE[s.f][0] + '">' + esc(s.n) + "</span></th>" + s.qui.map(function (n) { return "<td>" + (n > 3 ? n + "★" : stars(n, "mini", n + "★")) + "</td>"; }).join("") + "<td><b>" + s.t + "★</b></td></tr>";
+    }).join("") + "</tbody></table>" + (autres.length ? "<details><summary>" + (en ? plural(autres.length, "other spark", "other sparks") : plural(autres.length, "autre spark", "autres sparks")) + "</summary>" +
+      puces(en ? "Her own" : "Sur elle", siens, function (s) { return s.qui[0]; }) + puces(en ? "From her parents" : "Par ses parents", leurs, function (s) { return s.t; }) + "</details>" : "");
+  }
+
   /* ============================================================
      Un jeu = une ou plusieurs listes.
        champs : ce que l'atelier permet de regler
        force  : pour ranger du plus fort au moins fort
+       rar    : la rarete de base, [ordre, nom affiche]
+       tris   : les tris proposes, le premier est celui de depart
        corps  : le contenu de la fiche, sous le nom
      ============================================================ */
+  function etoile(p) { return [+p.r || 0, p.r + "★"]; }
   var J = {
     "blue-archive": { code: { fr: "Code ami", en: "Friend code" }, listes: [{
       cle: "persos", titre: { fr: "Élèves", en: "Students" }, un: { fr: "élève", en: "student" }, filtre: "el", dossier: "p/",
-      sous: function (p) { return p.sc; },
+      sous: function (p) { return p.sc + (p.lm ? { fest: ", Fest", limited: ", Limited" }[p.lm] : ""); },
       champs: [
         { k: "star", t: "etoiles", n: { fr: "Étoiles" }, max: 5, min: function (p) { return p.r; } },
         { k: "ue", t: "etoiles", n: { fr: "Étoiles de l'UE" }, max: 4, min: 0 },
@@ -75,6 +121,9 @@ window.Album = (function () {
         { k: "bondgear", t: "nombre", n: { fr: "Équipement unique (tier)" }, max: 2, min: 0, si: function (e, p) { return p.bg; } },
         { k: "talent", t: "nombres", n: { fr: "Talents (Talent Unlock)" }, noms: function () { return ["HP", "ATK", "Soin"]; }, max: function () { return 25; }, min: 0 }
       ],
+      tris: ["ue", "rarete", "bond", "lv", "nom"],
+      // chez les 3 etoiles : Fest, puis Limited, puis les autres
+      rar: function (p) { return [p.r * 10 + (p.r === 3 ? { fest: 2, limited: 1 }[p.lm] || 0 : 0), p.r + "★" + (p.r === 3 && p.lm ? { fest: " Fest", limited: " Limited" }[p.lm] : "")]; },
       force: function (e) { return (e.star || 0) * 1e6 + (e.ue || 0) * 1e6 + (e.lv || 0) * 1e3 + sum(e.skills); },
       corps: function (e, p, db, g, lang) {
         var K = lang === "en" ? ["EX", "Basic", "Enhanced", "Sub"] : ["EX", "Normale", "Passive", "Sub"];
@@ -103,6 +152,7 @@ window.Album = (function () {
         { k: "mod", t: "modules", n: { fr: "Modules" }, max: 3, si: function (e, p) { return p.mod.length; } },
         { k: "skin", t: "skins", n: { fr: "Skin équipé" }, si: function (e, p) { return arr(p.skins).length; } }
       ],
+      tris: ["rarete", "fort", "lv", "nom"], rar: etoile,
       force: function (e, p) { return (p.r || 0) * 1e6 + (e.elite || 0) * 1e5 + (e.lv || 0) * 1e2 + sum(e.m) * 9; },
       corps: function (e, p, db, g, lang) {
         var mod = e.mod || {};
@@ -125,6 +175,7 @@ window.Album = (function () {
         { k: "skills", t: "nombres", n: { fr: "Skills (10, 11, 12 = M1, M2, M3)" }, noms: function () { return ["Attaque", "Skill", "Combo", "Ultime"]; }, max: function () { return 12; }, min: 1 },
         { k: "arme", t: "arme", n: { fr: "Arme" } }
       ],
+      tris: ["rarete", "fort", "lv", "nom"], rar: etoile,
       force: function (e, p) { return (e.lv || 0) * 1e6 + (p.r || 0) * 1e5 + (e.pot || 0) * 1e3 + sum(e.skills); },
       corps: function (e, p, db, g, lang) {
         var K = lang === "en" ? ["Attack", "Skill", "Combo", "Ultimate"] : ["Attaque", "Skill", "Combo", "Ultime"], a = e.arme, w = a && arme(db, a);
@@ -147,6 +198,7 @@ window.Album = (function () {
         { k: "arme", t: "choix", n: { fr: "Arme exclusive" }, choix: ["", "SSR", "UR", "LR"] },
         { k: "armelv", t: "nombre", n: { fr: "Niveau de l'arme" }, max: 999, min: 0, si: function (e) { return e.arme; } }
       ],
+      tris: ["fort", "rarete", "lv", "nom"], rar: function (p) { return [["N", "R", "SR"].indexOf(p.r), p.r]; },
       force: function (e) { return (MM.indexOf(e.rang) + 1) * 1e5 + (e.lv || 0); },
       corps: function (e, p, db, g, lang) {
         return row("rang", (e.rang ? tag(e.rang, /^LR/.test(e.rang) ? "fort" : "") : "")) +
@@ -166,6 +218,7 @@ window.Album = (function () {
           { k: "star", t: "etoiles", n: { fr: "Étoiles" }, max: 5, min: function (p) { return p.r; } },
           { k: "pot", t: "nombre", n: { fr: "Niveau de potentiel" }, max: 5, min: 1 }
         ],
+        tris: ["fort", "rarete", "nom"], rar: etoile,
         force: function (e) { return (e.star || 0) * 1e3 + (e.pot || 0) * 10; },
         corps: function (e, p, db, g, lang) { return row("rang", stars(e.star, "", e.star + " / 5")) + row("mods", has(e.pot) ? tag((lang === "en" ? "Potential " : "Potentiel ") + e.pot, e.pot >= 5 ? "fort" : "") : ""); },
         bilan: function (l, tot, lang) { var f = count(l, function (e) { return e.star >= 5; }); return lang === "en" ? [l.length + " of " + tot + " umas", f && f + " at 5★"] : [l.length + " umas sur " + tot, f && f + " en 5★"]; }
@@ -177,6 +230,7 @@ window.Album = (function () {
           { k: "lb", t: "nombre", n: { fr: "Limit break (4 = MLB)" }, max: 4, min: 0 },
           { k: "lv", t: "nombre", n: { fr: "Niveau" }, max: function (p) { return [40, 45, 50][p.r - 1]; }, min: 1 }
         ],
+        tris: ["fort", "rarete", "lv", "nom"], rar: function (p) { return [p.r, ["R", "SR", "SSR"][p.r - 1] || ""]; },
         force: function (e, p) { return (p.r || 0) * 1e6 + (e.lb || 0) * 1e4 + (e.lv || 0); },
         corps: function (e, p, db, g, lang) { return row("rang", tag(["R", "SR", "SSR"][p.r - 1] || "", p.r > 2 ? "fort" : "") + (e.lb >= 4 ? tag("MLB", "bleu") : "")) + row("mods", has(e.lb) ? gems(e.lb, 4, e.lb + " / 4") : ""); },
         bilan: function (l, tot, lang, item) { var s = l.filter(function (e) { return (item(e) || {}).r === 3; }), m = count(s, function (e) { return e.lb >= 4; }); return lang === "en" ? [l.length + " of " + tot + " cards", s.length && s.length + " SSR", m && m + " SSR at MLB"] : [l.length + " cartes sur " + tot, s.length && s.length + " SSR", m && m + " SSR en MLB"]; }
@@ -184,11 +238,11 @@ window.Album = (function () {
       {
         cle: "entrainees", titre: { fr: "Entraînées", en: "Trained" }, un: { fr: "uma entraînée", en: "trained uma" }, base: "persos", dossier: "p/", libre: true,
         sous: function (p) { return p.t; },
-        champs: [],
+        champs: [], sparks: true, tris: ["fort", "st0", "st1", "st2", "st3", "st4", "nom"],
         force: function (e) { return e.score || 0; },
-        corps: function (e, p, db, g, lang) {
-          return row("rang", tag(rang(e.score || 0, db), "fort") + tag((e.score || 0).toLocaleString(lang === "en" ? "en" : "fr"))) +
-            '<dl class="stats">' + arr(e.stats).map(function (v, i) { return '<div style="--c:' + teinte(STATS[i][0]) + '"><dt>' + STATS[i][1] + "</dt><dd>" + esc(v) + "</dd></div>"; }).join("") + "</dl>";
+        corps: function (e, p, db, g, lang, opt) {
+          return row("rang", tag(rang(e.score || 0, db), "fort") + tag((e.score || 0).toLocaleString(lang === "en" ? "en" : "fr"))) + (opt && opt.sparks ? corpsSparks(e, db, g, lang, opt.mis) :
+            '<dl class="stats">' + arr(e.stats).map(function (v, i) { return '<div style="--c:' + teinte(STATS[i][0]) + '"><dt>' + STATS[i][1] + "</dt><dd>" + esc(v) + "</dd></div>"; }).join("") + "</dl>");
         },
         bilan: function (l, tot, lang, item, db) { var b = l.reduce(function (m, e) { return Math.max(m, e.score || 0); }, 0); return lang === "en" ? [plural(l.length, "trained uma", "trained umas"), b && "best rank " + rang(b, db)] : [plural(l.length, "uma entraînée", "umas entraînées"), b && "meilleur rang " + rang(b, db)]; }
       }
@@ -211,10 +265,10 @@ window.Album = (function () {
   function arme(db, a) { var m = indexe(db, "armes"); return m.id[a.id] || (has(a.id) ? null : m.nom[plain(a.name)]) || null; }
 
   function image(g, l, p, e) { return pic(g, (e && l.image && l.image(p, e)) || l.dossier + p.id); }
-  function fiche(g, l, e, p, db, lang) {
+  function fiche(g, l, e, p, db, lang, opt) {
     var c = l.filtre ? teinte(p[l.filtre]) : "var(--accent)", leg = e && l.legende ? l.legende(p, e, lang) : "";
     return '<li class="fiche' + (l.carte ? " carte" : "") + (l.buste ? " buste" : "") + (e ? "" : " absent") + '" style="--c:' + c + '"><div class="tete"' + (leg ? ' title="' + esc(leg) + '"' : "") + '><img alt="" loading="lazy" decoding="async" src="' + image(g, l, p, e) + '">' + (e && has(e.lv) ? '<span class="niv">' + (lang === "en" ? "Lv. " : "Niv. ") + esc(e.lv) + "</span>" : "") + "</div>" +
-      '<div class="corps"><b class="nom">' + (e && e.fav ? '<i class="fav" title="' + (lang === "en" ? "Favourite" : "Favori") + '"></i>' : "") + esc(p.n) + '</b><small>' + esc(l.sous(p, lang) || "") + "</small>" + (e ? l.corps(e, p, db, g, lang) : "") + "</div></li>";
+      '<div class="corps"><b class="nom">' + (e && e.fav ? '<i class="fav" title="' + (lang === "en" ? "Favourite" : "Favori") + '"></i>' : "") + esc(p.n) + '</b><small>' + esc(l.sous(p, lang) || "") + "</small>" + (e ? l.corps(e, p, db, g, lang, opt) : "") + "</div></li>";
   }
 
   /* ---------- chargement a la demande de la base d'un jeu ---------- */
@@ -234,59 +288,132 @@ window.Album = (function () {
   var U = {
     cherche: { fr: "Chercher un nom", en: "Search a name" }, court: { fr: "Chercher", en: "Search" }, tous: { fr: "Tous", en: "All" }, trier: { fr: "Trier par", en: "Sort by" },
     fort: { fr: "Les plus forts", en: "Strongest" }, nom: { fr: "Nom", en: "Name" }, lv: { fr: "Niveau", en: "Level" },
-    manque: { fr: "Ceux qui me manquent", en: "The ones I'm missing" }, rien: { fr: "Aucun résultat pour cette recherche.", en: "Nothing matches this search." },
+    rarete: { fr: "Rareté", en: "Rarity" }, ue: { fr: "UE et étoiles", en: "UE and stars" }, bond: { fr: "Affinité", en: "Affinity" }, favoris: { fr: "Favoris", en: "Favourites" },
+    affiche: { fr: "Afficher", en: "Show" }, stats: { fr: "Stats", en: "Stats" }, sparks: { fr: "Sparks", en: "Sparks" }, bleus: { fr: "Étoiles bleues", en: "Blue stars" },
+    chercheSpark: { fr: "Nom, ou « speed 9 »", en: "Name, or \"speed 9\"" }, autreSpark: { fr: "Autre spark", en: "Other spark" },
+    manque: { fr: "Seulement ceux qui me manquent", en: "Only the ones I'm missing" }, rien: { fr: "Aucun résultat pour cette recherche.", en: "Nothing matches this search." },
     panne: { fr: "La liste n'a pas pu se charger. Réessaie dans un instant.", en: "The list could not load. Try again in a moment." }, charge: { fr: "Chargement…", en: "Loading…" },
     source: { fr: "Données et images : ", en: "Data and images: " }
   };
   function monte(box, g, lang, global) {
-    var L = listes(g), cur = L[0], q = "", f = "", tri = "fort", manque = false, db;
+    var L = listes(g), cur = L[0], q = "", f = "", tri = "", manque = false, avant = "", vue = "stats", sp = "", connus = [], db;
     var T = function (k) { return esc(tr(U[k], lang)); };
     box.innerHTML = '<p class="album-info">' + T("charge") + "</p>";
     return charge(g).then(function (d) { db = d; cadre(); }, function () { box.innerHTML = '<p class="album-info">' + T("panne") + "</p>"; });
 
+    function miens() { return arr(donnees(g)[cur.cle]).map(function (e) { return { e: e, p: trouve(db, cur, e) }; }).filter(function (x) { return x.p; }); }
+    function sparks() { return !!cur.sparks && vue === "sparks"; }
     function cadre() {
       box.innerHTML = '<p class="bilan" aria-live="polite"></p><div class="outils">' +
         (L.length > 1 ? '<div class="onglets" role="group">' + L.map(function (l, i) { return '<button type="button" data-liste="' + i + '">' + esc(tr(l.titre, lang)) + "</button>"; }).join("") + "</div>" : "") +
-        '<label class="cherche"><span>' + T("cherche") + '</span><input type="search" placeholder="' + T("court") + '" autocomplete="off" spellcheck="false"></label>' +
+        '<div class="bascule" role="group" aria-label="' + T("affiche") + '"><button type="button" data-vue="stats">' + T("stats") + '</button><button type="button" data-vue="sparks">' + T("sparks") + "</button></div>" +
+        '<label class="cherche"><span>' + T("cherche") + '</span><input type="search" autocomplete="off" spellcheck="false"></label>' +
         '<label class="tri"><span>' + T("trier") + "</span><select></select></label>" +
         '<div class="filtres" role="group"></div>' +
-        '<label class="manque"><input type="checkbox"><i></i><span>' + T("manque") + "</span></label></div>" +
+        '<label class="tri autre-spark"><span>' + T("autreSpark") + "</span><select></select></label>" +
+        '<label class="manque"><input type="checkbox"><i></i><span></span></label></div>' +
         '<ul class="fiches"></ul><p class="album-pied">' + T("source") + '<a href="' + esc(db.src[1]) + '" target="_blank" rel="noopener">' + esc(db.src[0]) + "</a>.</p>";
       box.querySelector(".cherche input").oninput = function () { q = plain(this.value); peint(); };
       box.querySelector(".tri select").onchange = function () { tri = this.value; peint(); };
-      box.querySelector(".manque input").onchange = function () { manque = this.checked; peint(); };
+      box.querySelector(".autre-spark select").onchange = function () { choisit(this.value); };
+      box.querySelector(".manque input").onchange = function () { manque = this.checked; if (manque) avant = tri; else tri = avant; outils(); peint(); };
       box.querySelector(".outils").onclick = function (e) {
         var b = e.target.closest("button"); if (!b) return;
-        if (b.dataset.liste) { cur = L[+b.dataset.liste]; f = ""; outils(); }
+        if (b.dataset.liste) { cur = L[+b.dataset.liste]; f = ""; tri = avant = ""; sp = ""; outils(); }
+        else if (b.dataset.vue) { vue = b.dataset.vue; tri = ""; sp = ""; outils(); }
+        else if (b.dataset.sp !== undefined) return choisit(b.dataset.sp);
         else if (b.dataset.f !== undefined) f = b.dataset.f;
         peint();
       };
       outils(); peint();
     }
-    function outils() {
-      var mine = arr(donnees(g)[cur.cle]), dispo = [];
-      if (cur.filtre) mine.forEach(function (e) { var p = trouve(db, cur, e), v = p && p[cur.filtre]; if (v && dispo.indexOf(v) < 0) dispo.push(v); });
-      dispo.sort(function (a, b) { var o = Object.keys(N); return o.indexOf(a) - o.indexOf(b); });
-      box.querySelector(".filtres").innerHTML = dispo.length > 1 ? [""].concat(dispo).map(function (v) { return '<button type="button" data-f="' + esc(v) + '"' + (v ? ' style="--c:' + teinte(v) + '"' : "") + ">" + (v ? "<i></i>" + esc(nom(v, lang)) : T("tous")) + "</button>"; }).join("") : "";
-      var o = ["fort", "nom"]; if (cur.champs.some(function (c) { return c.k === "lv"; })) o.push("lv"); if (o.indexOf(tri) < 0) tri = "fort";
-      box.querySelector(".tri select").innerHTML = o.map(function (k) { return '<option value="' + k + '"' + (k === tri ? " selected" : "") + ">" + T(k) + "</option>"; }).join("");
-      box.querySelector(".manque").hidden = !!cur.libre;
+    // un spark choisi met en tete celles qui en ont le plus
+    function choisit(k) { sp = k; tri = "spark"; outils(); peint(); }
+
+    /* ---------- les tris : v = du plus grand au plus petit, puis par nom ; g = le titre de groupe ---------- */
+    function regleTri(k) {
+      var fav = function (x) { return x.e.fav ? 1 : 0; }, r = function (x) { return cur.rar(x.p); };
+      if (/^st\d$/.test(k)) return { v: function (x) { return [arr(x.e.stats)[+k[2]] || 0]; } };
+      if (k === "nom") return { v: function () { return []; } };
+      if (k === "spark") {
+        var mis = cherches().ks;
+        return mis.length
+          ? { v: function (x) { var l = lignee(x.e, db); return [meilleur(l, mis), Math.max.apply(null, mis.map(function (m) { return l.reduce(function (n, s) { return s.k === m ? s.qui[0] : n; }, 0); })), famille(l, "b"), x.e.score || 0]; }, g: function (x) { return meilleur(lignee(x.e, db), mis) + "★" + (mis.length === 1 ? " " + spark(db, mis[0]).n : ""); } }
+          : { v: function (x) { var l = lignee(x.e, db); return [famille(l, "b"), famille(l, "p"), x.e.score || 0]; } };
+      }
+      var o = {
+        rarete: { v: function (x) { return [r(x)[0]]; }, g: function (x) { return r(x)[1]; } },
+        ue: { v: function (x) { return [x.e.ue || 0, x.e.star || 0, r(x)[0]]; }, g: function (x) { return x.e.ue > 0 ? "UE " + x.e.ue + "★" : (x.e.star || 0) + "★"; } },
+        bond: { v: function (x) { return [x.e.bond || 0]; } },
+        lv: { v: function (x) { return [x.e.lv || 0, cur.force(x.e, x.p)]; } },
+        fort: { v: function (x) { return [cur.force(x.e, x.p)]; } }
+      }[k];
+      // les favoris restent en tete, dans leur propre groupe
+      return { v: function (x) { return [fav(x)].concat(o.v(x)); }, g: o.g && function (x) { return fav(x) ? tr(U.favoris, lang) : o.g(x); } };
     }
+    function meilleur(l, mis) { return Math.max.apply(null, mis.map(function (k) { return etoiles(l, k); })); }
+    function nomTri(k) {
+      if (/^st\d$/.test(k)) return nom(STATS[+k[2]][0], lang);
+      if (k === "spark") return sp ? (lang === "en" ? spark(db, sp).n + " stars" : "Étoiles en " + spark(db, sp).n) : tr(U.bleus, lang);
+      return tr(U[k], lang);
+    }
+
+    /* ---------- "speed 9" : un spark et son minimum d'etoiles ; sinon un nom d'uma ---------- */
+    function cherches() {
+      if (!sparks()) return { ks: [] };
+      if (sp) return { ks: [sp] };
+      var m = q.match(/(?:^| )(\d)(?: |$)/), mot = q.replace(/(?:^| )\d(?= |$)/, " ").replace(/\b(sparks?|stars?|etoiles?)\b/g, " ").replace(/ +/g, " ").trim(), min = m ? +m[1] : 0;
+      if (!mot) return min ? { ks: connus.filter(function (s) { return s.f === "b"; }).map(function (s) { return s.k; }), min: min } : { ks: [] };
+      var ks = connus.filter(function (s) { return plain(s.n) === mot; });
+      if (!ks.length && (min || !miens().some(function (x) { return nomme(x.p, mot); }))) ks = connus.filter(function (s) { return (" " + plain(s.n)).indexOf(" " + mot) >= 0; });
+      return { ks: ks.map(function (s) { return s.k; }), min: min || 1, mot: min ? "" : mot };
+    }
+    function nomme(p, mot) { return plain([p.n, p.t, p.sc, p.jp].join(" ")).indexOf(mot) >= 0; }
+
+    function outils() {
+      var mine = miens(), dispo = [], S = sparks(), $ = function (s) { return box.querySelector(s); };
+      if (cur.filtre) mine.forEach(function (x) { var v = x.p[cur.filtre]; if (v && dispo.indexOf(v) < 0) dispo.push(v); });
+      dispo.sort(function (a, b) { var o = Object.keys(N); return o.indexOf(a) - o.indexOf(b); });
+      connus = [];
+      if (cur.sparks) { var m = {}; mine.forEach(function (x) { lignee(x.e, db).forEach(function (s) { if (!m[s.k]) connus.push(m[s.k] = { k: s.k, n: s.n, f: s.f, max: 0 }); m[s.k].max = Math.max(m[s.k].max, s.t); }); }); }
+      $(".bascule").hidden = !connus.length;
+      $(".filtres").innerHTML = S ? [""].concat(connus.filter(function (s) { return s.f === "b"; }).map(function (s) { return s.k; }).sort()).map(function (k) {
+        return '<button type="button" data-sp="' + k + '"' + (k ? ' style="--c:' + teinte(STATS[k - 1] && STATS[k - 1][0]) + '"' : "") + ">" + (k ? "<i></i>" + esc(spark(db, k).n) : T("tous")) + "</button>";
+      }).join("") : dispo.length > 1 ? [""].concat(dispo).map(function (v) { return '<button type="button" data-f="' + esc(v) + '"' + (v ? ' style="--c:' + teinte(v) + '"' : "") + ">" + (v ? "<i></i>" + esc(nom(v, lang)) : T("tous")) + "</button>"; }).join("") : "";
+      $(".autre-spark").hidden = !S;
+      if (S) $(".autre-spark select").innerHTML = '<option value="">' + T("autreSpark") + "</option>" + Object.keys(FAMILLE).filter(function (k) { return k !== "b"; }).map(function (k) {
+        var l = connus.filter(function (s) { return s.f === k; }).sort(function (a, b) { return k === "p" ? a.k - b.k : a.n.localeCompare(b.n); });
+        return l.length ? '<optgroup label="' + esc(tr(FAMILLE[k][1], lang)) + '">' + l.map(function (s) { return '<option value="' + s.k + '"' + (s.k === sp ? " selected" : "") + ">" + esc(s.n) + " (max " + s.max + "★)</option>"; }).join("") + "</optgroup>" : "";
+      }).join("");
+      var libres = cur.libre ? [] : absents(), o = S ? ["spark", "fort", "nom"] : manque && !cur.libre ? ["rarete", "nom"] : cur.tris; if (o.indexOf(tri) < 0) tri = o[0];
+      $(".tri select").innerHTML = o.map(function (k) { return '<option value="' + k + '"' + (k === tri ? " selected" : "") + ">" + esc(nomTri(k)) + "</option>"; }).join("");
+      $(".manque").hidden = !libres.length; $(".manque span").textContent = tr(U.manque, lang) + " (" + libres.length + ")";
+      $(".cherche input").placeholder = tr(U[S ? "chercheSpark" : "court"], lang);
+      $(".fiches").classList.toggle("larges", S);
+    }
+    function absents() { var eus = {}; miens().forEach(function (x) { eus[x.p.id] = 1; }); return sortis(db, cur, global).filter(function (p) { return !eus[p.id]; }); }
     function peint() {
-      var mine = arr(donnees(g)[cur.cle]).map(function (e) { return { e: e, p: trouve(db, cur, e) }; }).filter(function (x) { return x.p; });
-      var pool = sortis(db, cur, global), eus = {}; mine.forEach(function (x) { eus[x.p.id] = 1; });
-      var tot = pool.length + mine.filter(function (x, i) { return global && x.p.gl === 0; }).length;
+      var mine = miens(), S = sparks(), seuls = manque && !cur.libre, c = cherches(), R = regleTri(tri);
+      var tot = sortis(db, cur, global).length + (global ? count(mine, function (x) { return x.p.gl === 0; }) : 0);
       box.querySelector(".bilan").textContent = cur.bilan(mine.map(function (x) { return x.e; }), tot, lang, function (e) { return trouve(db, cur, e); }, db).filter(Boolean).join(", ") + ".";
-      var ok = function (p) { return (!f || p[cur.filtre] === f) && (!q || plain([p.n, p.t, p.sc, p.jp].join(" ")).indexOf(q) >= 0); };
-      var byNom = function (a, b) { return a.p.n.localeCompare(b.p.n) || String(a.p.t || "").localeCompare(b.p.t || ""); };
-      mine = mine.filter(function (x) { return ok(x.p); }).sort(function (a, b) {
-        return tri === "nom" ? byNom(a, b) : (!!b.e.fav - !!a.e.fav) || (tri === "lv" ? (b.e.lv || 0) - (a.e.lv || 0) : 0) || cur.force(b.e, b.p) - cur.force(a.e, a.p) || byNom(a, b);
+      var l = (seuls ? absents().map(function (p) { return { e: {}, p: p }; }) : mine).filter(function (x) {
+        if (f && x.p[cur.filtre] !== f) return false;
+        if (!S) return !q || nomme(x.p, q);
+        if (c.ks.length && meilleur(lignee(x.e, db), c.ks) >= (c.min || 1)) return !sp || !q || nomme(x.p, q);
+        return !sp && (!q || !!c.mot && nomme(x.p, c.mot));
       });
-      var html = mine.map(function (x) { return fiche(g, cur, x.e, x.p, db, lang); });
-      if (manque && !cur.libre) html = html.concat(pool.filter(function (p) { return !eus[p.id] && ok(p); }).map(function (p) { return fiche(g, cur, null, p, db, lang); }));
+      l.forEach(function (x) { x.v = R.v(x); });
+      l.sort(function (a, b) {
+        for (var i = 0; i < a.v.length; i++) if (a.v[i] !== b.v[i]) return b.v[i] - a.v[i];
+        return a.p.n.localeCompare(b.p.n) || String(a.p.t || "").localeCompare(b.p.t || "") || (b.e.score || 0) - (a.e.score || 0);
+      });
+      var titres = R.g ? l.map(R.g) : [], n = {}; titres.forEach(function (t) { n[t] = (n[t] || 0) + 1; });
+      var html = l.map(function (x, i) {
+        return (R.g && titres[i] !== titres[i - 1] ? '<li class="groupe"><h3>' + esc(titres[i]) + "</h3><span>" + n[titres[i]] + "</span></li>" : "") + fiche(g, cur, seuls ? null : x.e, x.p, db, lang, { sparks: S, mis: c.ks.length < 6 ? c.ks : [] });
+      });
       box.querySelector(".fiches").innerHTML = html.join("") || '<li class="album-info">' + T("rien") + "</li>";
-      Array.prototype.forEach.call(box.querySelectorAll("[data-liste]"), function (b) { b.setAttribute("aria-pressed", L[+b.dataset.liste] === cur); });
-      Array.prototype.forEach.call(box.querySelectorAll("[data-f]"), function (b) { b.setAttribute("aria-pressed", b.dataset.f === f); });
+      var presse = function (a, v) { Array.prototype.forEach.call(box.querySelectorAll("[data-" + a + "]"), function (b) { b.setAttribute("aria-pressed", b.dataset[a] === v); }); };
+      presse("liste", String(L.indexOf(cur))); presse("f", f); presse("vue", vue); presse("sp", sp);
     }
   }
   function jour(s, lang) { var d = new Date(s + "T12:00:00"); return isNaN(d) ? s : d.toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "long", year: "numeric" }); }
