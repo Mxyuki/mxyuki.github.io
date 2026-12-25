@@ -95,8 +95,9 @@ window.Album = (function () {
      tirees 2 fois par carriere et multipliees par l'affinite : 1 + affinite / 100. Sans uma choisie (but.uma), une moyenne : LIEN.
      POIDS suit l'ordre des guides : aptitudes (distance > terrain > style), puis skills voulus, unique, et les stats en dernier.
        niveau : points d'un skill pas cite, utile, tres utile, indispensable ; rang : un rang d'aptitude ; stat : un point de stat
-       rangS : passer de A a S vaut 3 rangs ; deja : un skill que l'uma apprend deja seule */
-  var POIDS = { niveau: [1, 6, 14, 26], rang: 8, t: .8, d: 1, s: .6, stat: .1, statVoulue: 2, sansChoix: .4, reserve: .6, rangS: 3, deja: .5 };
+       rangS : passer de A a S, en rangs : 40 points pour la distance, 26 pour le terrain, 7 pour le style
+       (priorite de eog.gg : distance, terrain, skills, style, stats) ; deja : un skill que l'uma apprend deja seule */
+  var POIDS = { niveau: [1, 6, 14, 26], rang: 8, t: .8, d: 1, s: .6, stat: .1, statVoulue: 2, sansChoix: .4, reserve: .6, rangS: { d: 5, t: 4, s: 1.5 }, deja: .5 };
   var LIEN = [2, 1, 1], DEPART = [0, 5, 12, 21], TIRAGE = [0, 5.5, 8.5, 14.5];
   var CHANCE = { b: [0, .7, .8, .9], p: [0, .01, .03, .05], s: [0, .03, .06, .09], n: [0, .03, .06, .09], c: [0, .01, .02, .03], u: [0, .05, .10, .15] };
   /* but : { t: terrain, s: style, d: distance, stat }, avec les numeros des sparks ; uma : celle qu'on entraine ; cm : la course */
@@ -150,7 +151,7 @@ window.Album = (function () {
         var b = BUTS.filter(function (x) { return x[1] === s.k[0]; })[0]; coef = POIDS.rang * POIDS[b[0]] * (!but[b[0]] ? POIDS.sansChoix : but[b[0]] === s.k ? 1 : 0);
         // 1 etoile = +1 rang au depart, puis +1 rang toutes les 3 etoiles. Au depart on ne depasse pas A : le S se gagne pendant la carriere
         if (!p) r.aptitudes += coef * (s.t + 2) / 3;
-        else { var manque = Math.max(0, 6 - aptitude(p, s.k)), gain = Math.min(manque, Math.floor((s.t + 2) / 3)); r.aptitudes += coef * gain; if (gain === manque) coef *= POIDS.rangS; }
+        else { var manque = Math.max(0, 6 - aptitude(p, s.k)), gain = Math.min(manque, Math.floor((s.t + 2) / 3)); r.aptitudes += coef * gain; if (gain === manque) coef *= POIDS.rangS[b[0]]; }
       }
       s.qui.forEach(function (n, i) {
         if (!n) return; n = Math.min(3, n);
@@ -164,6 +165,17 @@ window.Album = (function () {
     });
     r.cles.sort(function (a, b) { return b.n - a.n || b.p - a.p; });
     r.total = r.stats + r.aptitudes + r.unique + r.skills; return r;
+  }
+  /* la chance que e fasse passer l'aptitude k de p en S pendant la carriere, sans compter l'autre parent : 3 umas, 2 inspirations chacune,
+     et il faut autant de reussites que de rangs qui manquent encore apres le depart (la ou les roses ne montent que jusqu'a A) */
+  function chanceS(e, db, p, k) {
+    var s = lignee(e, db).filter(function (x) { return x.k === String(k); })[0]; if (!s) return 0;
+    var a = affinite(e, db, p), manque = Math.max(0, 6 - aptitude(p, k)), faut = 1 + manque - Math.min(manque, Math.floor((s.t + 2) / 3)), P = [1];
+    s.qui.forEach(function (n, i) {
+      var c = Math.min(1, CHANCE.p[Math.min(3, n)] * (1 + [a.t].concat(a.siens)[i] / 100));
+      if (n) for (var t = 0; t < 2; t++) P = P.concat(0).map(function (v, j) { return v * (1 - c) + (j ? P[j - 1] * c : 0); });
+    });
+    return Math.max(0, 1 - P.slice(0, faut).reduce(function (x, y) { return x + y; }, 0));
   }
   /* "une Speed" : son propre spark bleu est Speed, ou Speed est le bleu le plus fort de sa lignee */
   function estUne(l, k) { var b = l.filter(function (s) { return s.f === "b"; }), s = b.filter(function (x) { return x.k === k; })[0]; return !!s && (s.qui[0] > 0 || s.t >= b[0].t); }
@@ -190,7 +202,9 @@ window.Album = (function () {
     var note = "";
     if (but) { var N2 = parent(e, db, but), nb = function (v) { return Math.round(v); }, el = eleve(db, but), A = N2.aff;
       var detail = A ? (en ? "With her: " : "Avec elle : ") + A.elle + (en ? ". Through her parents: " : ". Avec ses parents : ") + A.trio.join(" + ") + (en ? ". G1 wins in common: " : ". Courses G1 en commun : ") + (A.g1[0] + A.g1[1]) + (en ? ". Her sparks pass " : ". Ses sparks passent ") + (1 + A.t / 100).toLocaleString(lang === "en" ? "en" : "fr", { maximumFractionDigits: 2 }) + (en ? " times more often." : " fois plus souvent.") : "";
-      note = '<p class="note"><b>' + nb(N2.total) + " pts</b><span>" + (el ? (en ? "for " : "pour ") + esc(el.n) : en ? "as a parent" : "comme parent") + "</span>" + (A ? '<span class="affinite" title="' + esc(detail) + '">' + (en ? "Affinity " : "Affinité ") + "<b>" + A.t + "</b></span>" : "") + '</p><dl class="stats points">' + [["Aptitudes", N2.aptitudes, "#b8336f"], ["Skills", N2.skills, "#8f7f52"], ["Unique", N2.unique, "#2d7a38"], ["Stats", N2.stats, "#1f6fb5"]].map(function (x) { return '<div style="--c:' + x[2] + '"><dt>' + x[0] + "</dt><dd>" + nb(x[1]) + "</dd></div>"; }).join("") + "</dl>";
+      var pc = function (k) { var v = 100 * chanceS(e, db, el, k); return (v && v < 1 ? "< 1" : Math.round(v)) + (en ? "%" : " %"); }, nS = function (k) { return spark(db, k).n + " S"; };
+      var chance = el && but.d ? '<span class="affinite rang-s' + (chanceS(e, db, el, but.d) ? "" : " zero") + '" title="' + esc((en ? "Chance to reach S with her alone. The other parent adds to it. " : "Chance de passer en S avec elle seule. L'autre parent s'y ajoute. ") + BUTS.map(function (b) { return but[b[0]]; }).filter(Boolean).map(function (k) { return nS(k) + (en ? ": " : " : ") + pc(k); }).join(", ")) + '">' + esc(nS(but.d)) + " <b>" + pc(but.d) + "</b></span>" : "";
+      note = '<p class="note"><b>' + nb(N2.total) + " pts</b>" + (chance || "<span>" + (el ? (en ? "for " : "pour ") + esc(el.n) : en ? "as a parent" : "comme parent") + "</span>") + (A ? '<span class="affinite" title="' + esc(detail) + '">' + (en ? "Affinity " : "Affinité ") + "<b>" + A.t + "</b></span>" : "") + '</p><dl class="stats points">' + [["Aptitudes", N2.aptitudes, "#b8336f"], ["Skills", N2.skills, "#8f7f52"], ["Unique", N2.unique, "#2d7a38"], ["Stats", N2.stats, "#1f6fb5"]].map(function (x) { return '<div style="--c:' + x[2] + '"><dt>' + x[0] + "</dt><dd>" + nb(x[1]) + "</dd></div>"; }).join("") + "</dl>";
       var noms = N2.cles.map(function (c) { return c.s.n.replace(/ [○◎]$/, "") + " " + c.s.t + "★"; }).join(", ");
       note += '<p class="cles" title="' + esc(noms) + '">' + (noms ? "<b>" + N2.cles.length + (en ? " wanted: " : N2.cles.length > 1 ? " voulus : " : " voulu : ") + "</b>" + esc(noms) : en ? "No very wanted skill" : "Aucun skill très voulu") + "</p>"; }
     return note + '<table class="lignee"><thead><tr><td></td>' + role.map(function (r, i) {
@@ -434,12 +448,12 @@ window.Album = (function () {
     affiche: { fr: "Afficher", en: "Show" }, stats: { fr: "Stats", en: "Stats" }, sparks: { fr: "Sparks", en: "Sparks" }, bleus: { fr: "Étoiles bleues", en: "Blue stars" },
     max: { fr: "Niveau max possible", en: "Highest possible level" }, prix: { fr: "Prix", en: "Price" }, perso: { fr: "Perso", en: "Operator" }, sortie: { fr: "Date de sortie", en: "Release date" }, chercheSkin: { fr: "Perso ou skin", en: "Operator or skin" },
     rating: { fr: "Rating", en: "Rating" }, date: { fr: "Date d'obtention", en: "Date trained" }, parent: { fr: "Meilleur parent", en: "Best parent" }, parentAide: { fr: "Meilleur parent pour", en: "Best parent for" }, nImporte: { fr: "N'importe quelle uma", en: "Any uma" }, chercheUma: { fr: "Chercher une uma", en: "Search an uma" },
-    tiennes: { fr: "Tes umas", en: "Owned umas" }, autresUmas: { fr: "Les autres", en: "The others" }, enlever: { fr: "Enlever l'uma choisie", en: "Clear the chosen uma" }, aff: { fr: "Affinité", en: "Affinity" },
+    tiennes: { fr: "Tes umas", en: "Owned umas" }, autresUmas: { fr: "Les autres", en: "The others" }, enlever: { fr: "Enlever l'uma choisie", en: "Clear the chosen uma" }, aff: { fr: "Affinité", en: "Affinity" }, chance: { fr: "Chance de S", en: "Chance of S" },
     t: { fr: "Terrain", en: "Surface" }, d: { fr: "Distance", en: "Distance" }, s: { fr: "Style", en: "Style" }, stat: { fr: "Stat", en: "Stat" },
     calcul: { fr: "Comment c'est noté ?", en: "How is this scored?" },
     calculTexte: {
-      fr: "Les points estiment ce que l'uma et ses deux parents apportent en moyenne, avec les chances du jeu pour chaque étoile. L'ordre suit les guides des joueurs : les aptitudes d'abord (distance, puis terrain, puis style), ensuite les skills voulus pour cette course, le skill unique, et les stats en dernier. Un skill indispensable vaut 26 points s'il passe à coup sûr, un très utile 14, un utile 6, les autres presque rien. Un skill réservé à un autre terrain, une autre distance ou un autre style compte zéro. Si tu choisis une uma, les points utilisent sa vraie affinité avec chaque parent : les valeurs du serveur Global, plus 3 points par course G1 gagnée en commun. Une aptitude déjà en A ne compte plus que pour sa chance de passer en S, et un skill qu'elle apprend déjà seule compte moitié moins. L'affinité entre tes deux parents n'est pas comptée, elle dépend du deuxième que tu prends.",
-      en: "Points estimate what the uma and her two parents bring on average, using the game's odds for each star. The order follows player guides: aptitudes first (distance, then surface, then style), then the skills wanted for this race, the unique skill, and stats last. A must-have skill is worth 26 points if it is sure to pass, a very useful one 14, a useful one 6, the rest almost nothing. A skill tied to another surface, distance or style counts for nothing. If you pick an uma, points use her real affinity with each parent: the Global server values, plus 3 points for each G1 race won by both. An aptitude already at A only counts for its chance to reach S, and a skill she already learns herself counts half. Affinity between the two parents is not included, since it depends on the second one you pick."
+      fr: "Les points estiment ce que l'uma et ses deux parents apportent en moyenne, avec les chances du jeu pour chaque étoile. L'ordre suit les guides des joueurs : les aptitudes d'abord (distance, puis terrain, puis style), ensuite les skills voulus pour cette course, le skill unique, et les stats en dernier. Un skill indispensable vaut 26 points s'il passe à coup sûr, un très utile 14, un utile 6, les autres presque rien. Un skill réservé à un autre terrain, une autre distance ou un autre style compte zéro. Si tu choisis une uma, les points utilisent sa vraie affinité avec chaque parent : les valeurs du serveur Global, plus 3 points par course G1 gagnée en commun. Une aptitude déjà en A ne compte plus que pour sa chance de passer en S : 40 points pour la distance, 26 pour le terrain, 7 pour le style. Un skill qu'elle apprend déjà seule compte moitié moins. L'affinité entre tes deux parents n'est pas comptée, elle dépend du deuxième que tu prends. « Sprint S 11 % » est la chance d'avoir S dans la distance avec elle seule : ton deuxième parent l'augmente encore. Le tri « Chance de S » range par ce chiffre.",
+      en: "Points estimate what the uma and her two parents bring on average, using the game's odds for each star. The order follows player guides: aptitudes first (distance, then surface, then style), then the skills wanted for this race, the unique skill, and stats last. A must-have skill is worth 26 points if it is sure to pass, a very useful one 14, a useful one 6, the rest almost nothing. A skill tied to another surface, distance or style counts for nothing. If you pick an uma, points use her real affinity with each parent: the Global server values, plus 3 points for each G1 race won by both. An aptitude already at A only counts for its chance to reach S: 40 points for distance, 26 for surface, 7 for style. A skill she already learns herself counts half. Affinity between the two parents is not included, since it depends on the second one you pick. \"Sprint S 11%\" is the chance to reach S in the distance with her alone: your second parent raises it further. The \"Chance of S\" sort ranks by that number."
     },
     cm: { fr: "Sans course précise", en: "No specific race" }, cmNom: { fr: "Course", en: "Race" }, guides: { fr: "Guides suivis : ", en: "Guides followed: " },
     veulent: { fr: "Ce que les joueurs veulent", en: "What players want" }, cle3: { fr: "Indispensable", en: "Must-have" }, cle2: { fr: "Très utile", en: "Very useful" }, unique: { fr: "Unique", en: "Unique" },
@@ -556,6 +570,7 @@ window.Album = (function () {
         } };
       }
       if (k === "aff") return { v: function (x) { return [affinite(x.e, db, eleve(db, but)).t, Math.round(parent(x.e, db, but).total)]; } };
+      if (k === "chance") return { v: function (x) { return [chanceS(x.e, db, eleve(db, but), but.d), Math.round(parent(x.e, db, but).total)]; } };
       if (k === "spark") {
         var mis = cherches().ks;
         return mis.length
@@ -575,6 +590,7 @@ window.Album = (function () {
     function meilleur(l, mis) { return Math.max.apply(null, mis.map(function (k) { return etoiles(l, k); })); }
     function nomTri(k) {
       if (/^st\d$/.test(k)) return nom(STATS[+k[2]][0], lang);
+      if (k === "chance") return tr(U.chance, lang).replace(/S$/, spark(db, but.d).n + " S");
       if (k === "spark") return sp ? (lang === "en" ? spark(db, sp).n + " stars" : "Étoiles en " + spark(db, sp).n) : tr(U.bleus, lang);
       return tr(U[k === "fort" && cur.sparks ? "rating" : k], lang);
     }
@@ -614,7 +630,7 @@ window.Album = (function () {
         var l = connus.filter(function (s) { return s.f === k; }).sort(function (a, b) { return k === "p" ? a.k - b.k : a.n.localeCompare(b.n); });
         return l.length ? '<optgroup label="' + esc(tr(FAMILLE[k][1], lang)) + '">' + l.map(function (s) { return '<option value="' + s.k + '"' + (s.k === sp ? " selected" : "") + ">" + esc(s.n) + " (max " + s.max + "★)</option>"; }).join("") + "</optgroup>" : "";
       }).join("");
-      var libres = cur.libre ? [] : absents(), o = parents() ? ["parent"].concat(E ? ["aff"] : [], ["fort", "nom"]) : S ? ["spark", "fort", "nom"] : manque && !cur.libre && !cur.galerie ? ["rarete", "nom"] : cur.tris; if (o.indexOf(tri) < 0) tri = o[0];
+      var libres = cur.libre ? [] : absents(), o = parents() ? ["parent"].concat(E && but.d ? ["chance"] : [], E ? ["aff"] : [], ["fort", "nom"]) : S ? ["spark", "fort", "nom"] : manque && !cur.libre && !cur.galerie ? ["rarete", "nom"] : cur.tris; if (o.indexOf(tri) < 0) tri = o[0];
       $(".tri select").innerHTML = o.map(function (k) { return '<option value="' + k + '"' + (k === tri ? " selected" : "") + ">" + esc(nomTri(k)) + "</option>"; }).join("");
       $(".manque").hidden = !libres.length; $(".manque span").textContent = tr(U.manque, lang) + " (" + libres.length + ")";
       $(".cherche input").placeholder = tr(U[S ? "chercheSpark" : cur.galerie ? "chercheSkin" : "court"], lang);

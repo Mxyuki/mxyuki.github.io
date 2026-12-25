@@ -157,7 +157,8 @@
 .lignee .mis > :last-child { padding-right: 4px; }
 .sheet .fiche .points, .fiche .points { grid-template-columns: repeat(4, auto); margin-bottom: 4px; }
 .fiche .note { display: flex; align-items: baseline; gap: 7px; margin: 2px 0 0; max-width: none; } .note b { font: 800 20px/1.1 var(--display); } .note span { font: 500 14px/1.25 var(--text); color: var(--ink-soft); }
-.fiche .note .affinite { margin-left: auto; padding: 4px 8px 5px; font-weight: 700; line-height: 1; color: #6d1f45; background: #f9d9e6; white-space: nowrap; } .note .affinite b { font: 800 15px/1 var(--text); }
+.fiche .note .affinite { margin-left: auto; padding: 4px 6px 5px; font-size: 13px; font-weight: 700; line-height: 1; color: #6d1f45; background: #f9d9e6; white-space: nowrap; } .note .affinite b { font: 800 14px/1 var(--text); }
+.fiche .note .rang-s { margin-left: 0; color: #5b3d00; background: #ffe7a3; } .fiche .note .rang-s.zero { color: var(--ink-soft); background: none; padding-left: 0; }
 .fiche .note b { white-space: nowrap; } .fiche .note span:not(.affinite) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spark { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px 5px; font: 700 14px/1.05 var(--text); background: #ece5d2; color: var(--ink); }
 .spark.bleu { background: #1f6fb5; color: #fff; } .spark.rose { background: #b8336f; color: #fff; } .spark.vert { background: #2d7a38; color: #fff; }
@@ -201,6 +202,7 @@
   .album:has(.fiches.larges) .close { background: var(--paper); }
   .album:has(.fiches.larges) .outils { position: static; }   /* barre haute : elle defile avec la page */
   .buts { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .buts select[name="cm"] { grid-column: 1 / -1; } .buts select { width: 100%; }
+  .fiche .note:has(.rang-s) { flex-wrap: wrap; gap: 5px 6px; } .fiche .note:has(.rang-s) .affinite { margin-left: 0; }
   .fiche .note:has(.affinite) span:not(.affinite) { display: none; }   /* le nom est deja dans la barre */
   .qui { width: 100%; flex-wrap: wrap; } .qui > span { width: 100%; } .qui-b { flex: 1; min-width: 0; max-width: none; } .qui-liste { width: 100%; }
   .fiches.larges .tete { width: 74px; } .lignee thead > tr > :nth-child(n+2) { width: 34px; } .stars.mini { width: calc(var(--n) * 10px); height: 10px; -webkit-mask-size: 10px 10px; mask-size: 10px 10px; } .lignee thead img { width: 28px; height: 28px; }
