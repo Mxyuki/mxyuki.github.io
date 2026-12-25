@@ -87,6 +87,19 @@
 .fiche .quand { position: absolute; right: 18px; top: 7px; font: 500 12px/1 var(--text); color: #766d5b; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .fiche .quand + .nom { margin-top: 10px; }
 .fiche small { font: 500 14px/1.2 var(--text); color: var(--ink-soft); margin-top: -3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* partager une fiche ; celle qu'on montre est entouree */
+.fiche { cursor: pointer; scroll-margin-top: 84px; } .fiche .corps > .nom, .fiche .corps > .nom + small { padding-right: 30px; }
+.fiche .partage { position: absolute; right: 4px; top: 5px; width: 38px; height: 38px; display: grid; place-items: center; color: #766d5b; transition: color .2s; }
+.fiche .quand + .nom { padding-top: 0; } .fiche:has(.quand) .partage { top: 17px; }
+.partage svg { width: 18px; height: 18px; fill: currentColor; } .fiche:hover .partage { color: var(--ink); } .fiche .partage:hover { color: var(--accent); }
+.fiche .partage:focus-visible { outline-offset: -4px; }
+.galerie .fiche .corps > .nom, .galerie .fiche .corps > .nom + small { padding-right: 0; }
+.galerie .fiche .partage { top: 0; right: 0; width: 44px; height: 44px; } .galerie .partage svg { padding: 6px; width: 30px; height: 30px; background: #fffdf6; clip-path: var(--lozenge); }
+.fiche.cible::after {
+  --k: 4px; content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--accent);
+  clip-path: polygon(evenodd, 0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px), 0 0,
+    var(--k) var(--k), calc(100% - 14px - var(--k) * .4) var(--k), calc(100% - var(--k)) calc(14px + var(--k) * .4), calc(100% - var(--k)) calc(100% - var(--k)), calc(14px + var(--k) * .4) calc(100% - var(--k)), var(--k) calc(100% - 14px - var(--k) * .4), var(--k) var(--k));
+}
 .fiche .fav { display: inline-block; width: 12px; height: 12px; margin-right: 7px; background: var(--accent); clip-path: var(--lozenge); }
 .fiche .ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 

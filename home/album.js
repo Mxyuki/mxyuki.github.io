@@ -284,7 +284,7 @@ window.Album = (function () {
         return lang === "en" ? [l.length + " of " + tot + " operators", e2 && e2 + " at E2", m3 && plural(m3, "skill at M3", "skills at M3"), md && plural(md, "maxed module", "maxed modules")] : [l.length + " opérateurs sur " + tot, e2 && e2 + " en E2", m3 && plural(m3, "skill en M3", "skills en M3"), md && plural(md, "module au max", "modules au max")];
       }
     }, {
-      cle: "skins", titre: { fr: "Skins", en: "Skins" }, un: { fr: "skin", en: "skin" }, filtre: "cat", galerie: true,
+      cle: "skins", adr: "skins", titre: { fr: "Skins", en: "Skins" }, un: { fr: "skin", en: "skin" }, filtre: "cat", galerie: true,
       sous: function (p) { return p.t + ", " + p.r + "★"; },
       champs: [], tris: ["prix", "rarete", "perso", "sortie", "nom"], rar: etoile, ordre: function (p) { return p.t + " " + p.date; },
       // les tenues E2 et le skin equipe se deduisent des persos
@@ -361,7 +361,7 @@ window.Album = (function () {
         bilan: function (l, tot, lang) { var f = count(l, function (e) { return e.star >= 5; }); return lang === "en" ? [l.length + " of " + tot + " umas", f && f + " at 5★"] : [l.length + " umas sur " + tot, f && f + " en 5★"]; }
       },
       {
-        cle: "cartes", titre: { fr: "Cartes", en: "Cards" }, un: { fr: "carte", en: "card" }, filtre: "ty", dossier: "c/", carte: true,
+        cle: "cartes", adr: "cards", titre: { fr: "Cartes", en: "Cards" }, un: { fr: "carte", en: "card" }, filtre: "ty", dossier: "c/", carte: true,
         sous: function (p) { return p.t; },
         champs: [
           { k: "lb", t: "nombre", n: { fr: "Limit break (4 = MLB)" }, max: 4, min: 0 },
@@ -379,7 +379,7 @@ window.Album = (function () {
         bilan: function (l, tot, lang, item) { var s = l.filter(function (e) { return (item(e) || {}).r === 3; }), m = count(s, function (e) { return e.lb >= 4; }), k = count(l, function (e) { return !(e.lb >= 4) && lbPeut(e) >= 4; }); return lang === "en" ? [l.length + " of " + tot + " cards", s.length && s.length + " SSR", m && m + " SSR at MLB", k && k + " more could be MLB with spare copies"] : [l.length + " cartes sur " + tot, s.length && s.length + " SSR", m && m + " SSR en MLB", k && plural(k, "autre peut", "autres peuvent") + " passer MLB avec les copies en réserve"]; }
       },
       {
-        cle: "entrainees", titre: { fr: "Entraînées", en: "Trained" }, un: { fr: "uma entraînée", en: "trained uma" }, base: "persos", dossier: "p/", libre: true,
+        cle: "entrainees", adr: "veterans", titre: { fr: "Vétérans", en: "Veterans" }, un: { fr: "vétéran", en: "veteran" }, base: "persos", dossier: "p/", libre: true,
         sous: function (p) { return p.t; },
         champs: [], sparks: true, tris: ["fort", "date", "st0", "st1", "st2", "st3", "st4", "nom"],
         force: function (e) { return e.score || 0; },
@@ -388,7 +388,7 @@ window.Album = (function () {
           return row("rang", tagRang(rang(e.score || 0, db)) + tag((e.score || 0).toLocaleString(lang === "en" ? "en" : "fr"))) + (opt && opt.sparks ? corpsSparks(e, db, g, lang, opt) :
             '<dl class="stats">' + arr(e.stats).map(function (v, i) { return '<div style="--c:' + teinte(STATS[i][0]) + '"><dt>' + STATS[i][1] + "</dt><dd>" + esc(v) + "</dd></div>"; }).join("") + "</dl>");
         },
-        bilan: function (l, tot, lang, item, db) { var b = l.reduce(function (m, e) { return Math.max(m, e.score || 0); }, 0); return lang === "en" ? [plural(l.length, "trained uma", "trained umas"), b && "best rank " + rang(b, db)] : [plural(l.length, "uma entraînée", "umas entraînées"), b && "meilleur rang " + rang(b, db)]; }
+        bilan: function (l, tot, lang, item, db) { var b = l.reduce(function (m, e) { return Math.max(m, e.score || 0); }, 0); return lang === "en" ? [plural(l.length, "veteran", "veterans"), b && "best rank " + rang(b, db)] : [plural(l.length, "vétéran", "vétérans"), b && "meilleur rang " + rang(b, db)]; }
       }
     ] }
   };
@@ -408,11 +408,30 @@ window.Album = (function () {
   }
   function arme(db, a) { var m = indexe(db, "armes"); return m.id[a.id] || (has(a.id) ? null : m.nom[plain(a.name)]) || null; }
 
+  /* ---------- l'adresse d'un perso : #jeu/nom, #jeu/cards/nom, #uma-musume/veterans/nom-ID ----------
+     Un nom porte par plusieurs (les tenues d'une uma) prend aussi son titre, ou son numero si ca ne suffit pas.
+     Le nom seul marche toujours : il mene a la premiere version. Un veteran a l'ID du jeu (num), ou sa date et son score. */
+  function lisible(s) { return plain(s).replace(/[^a-z0-9 ]+/g, " ").trim().replace(/ +/g, "-"); }
+  function adresses(db, l) {
+    db._u = db._u || {}; if (db._u[l.cle]) return db._u[l.cle];
+    var u = db._u[l.cle] = { de: {}, vers: {} }, n = {}, noms = arr(db[l.base || l.cle]).map(function (p) {
+      var a = lisible(p.n), t = lisible(p.t);
+      if (l.galerie) a = a.indexOf(t) === 0 ? a : t + "-" + a;                  // un skin : le perso, puis le skin
+      var x = { id: p.id, l: [a, l.galerie || !t ? a : a + "-" + t] }; x.l.forEach(function (k, i) { if (!i || k !== a) n[k] = (n[k] || 0) + 1; }); return x;
+    });
+    noms.sort(function (a, b) { return a.id < b.id ? -1 : 1; }).forEach(function (x) {
+      var k = x.l.filter(function (k) { return k && n[k] === 1; })[0] || (x.l[0] ? x.l[0] + "-" : "") + lisible(x.id);
+      u.de[x.id] = k; [x.l[0], x.l[1], k].forEach(function (k) { if (k && !has(u.vers[k])) u.vers[k] = x.id; });
+    });
+    return u;
+  }
+  function adresse(db, l, e, p) { return l.libre ? lisible(p.n) + "-" + (e.num || [e.date, e.score].filter(Boolean).join("-")) : adresses(db, l).de[p.id]; }
+
   function image(g, l, p, e) { return pic(g, p.img || (e && l.image && l.image(p, e)) || l.dossier + p.id); }
   function fiche(g, l, e, p, db, lang, opt) {
-    var c = l.filtre ? teinte(p[l.filtre]) : "var(--accent)", leg = e && l.legende ? l.legende(p, e, lang) : "", q = e && l.quand && l.quand(e);
-    return '<li class="fiche' + (l.carte ? " carte" : "") + (l.buste ? " buste" : "") + (e ? "" : " absent") + '" style="--c:' + c + '"><div class="tete"' + (leg ? ' title="' + esc(leg) + '"' : "") + '><img alt="" loading="lazy" decoding="async" src="' + image(g, l, p, e) + '">' + (e && has(e.lv) ? '<span class="niv">' + (lang === "en" ? "Lv. " : "Niv. ") + esc(e.lv) + "</span>" : "") + "</div>" +
-      '<div class="corps">' + (q ? '<time class="quand" datetime="' + esc(q) + '" title="' + (lang === "en" ? "Trained on " : "Entraînée le ") + esc(jour(q, lang)) + '">' + esc(jour(q, lang, true)) + "</time>" : "") + '<b class="nom">' + (e && e.fav ? '<i class="fav" title="' + (lang === "en" ? "Favourite" : "Favori") + '"></i>' : "") + esc(p.n) + '</b><small>' + esc(l.sous(p, lang) || "") + "</small>" + (e ? l.corps(e, p, db, g, lang, opt) : "") + "</div></li>";
+    var c = l.filtre ? teinte(p[l.filtre]) : "var(--accent)", leg = e && l.legende ? l.legende(p, e, lang) : "", q = e && l.quand && l.quand(e), k = adresse(db, l, e, p), lien = esc((lang === "en" ? "Share the link to " : "Partager le lien de ") + p.n);
+    return '<li class="fiche' + (l.carte ? " carte" : "") + (l.buste ? " buste" : "") + (e ? "" : " absent") + (opt && k === opt.cible ? " cible" : "") + '" data-perso="' + esc(k) + '" style="--c:' + c + '"><div class="tete"' + (leg ? ' title="' + esc(leg) + '"' : "") + '><img alt="" loading="lazy" decoding="async" src="' + image(g, l, p, e) + '">' + (e && has(e.lv) ? '<span class="niv">' + (lang === "en" ? "Lv. " : "Niv. ") + esc(e.lv) + "</span>" : "") + "</div>" +
+      '<div class="corps">' + (q ? '<time class="quand" datetime="' + esc(q) + '" title="' + (lang === "en" ? "Trained on " : "Entraînée le ") + esc(jour(q, lang)) + '">' + esc(jour(q, lang, true)) + "</time>" : "") + '<b class="nom">' + (e && e.fav ? '<i class="fav" title="' + (lang === "en" ? "Favourite" : "Favori") + '"></i>' : "") + esc(p.n) + '</b><small>' + esc(l.sous(p, lang) || "") + "</small>" + (e ? l.corps(e, p, db, g, lang, opt) : "") + "</div>" + (!opt ? "" : '<button type="button" class="partage" title="' + lien + '" aria-label="' + lien + '"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.6 9l6.8-3.6M6.6 11l6.8 3.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="4.8" cy="10" r="2.6"/><circle cx="15.2" cy="4.5" r="2.6"/><circle cx="15.2" cy="15.5" r="2.6"/></svg></button>') + "</li>";
   }
 
   /* ---------- chargement a la demande de la base d'un jeu ---------- */
@@ -463,13 +482,46 @@ window.Album = (function () {
     panne: { fr: "La liste n'a pas pu se charger. Réessaie dans un instant.", en: "The list could not load. Try again in a moment." }, charge: { fr: "Chargement…", en: "Loading…" },
     source: { fr: "Données et images : ", en: "Data and images: " }
   };
-  function monte(box, g, lang, global) {
-    var L = listes(g), cur = L[0], q = "", f = "", tri = "", manque = false, avant = "", vue = "stats", sp = "", but = {}, connus = [], db, vise = -1;
+  /* hote : { cible: ce qui suit le jeu dans l'adresse, adresse(suite, nom), partage(suite, nom), perdu() } */
+  function monte(box, g, lang, global, hote) {
+    hote = Object.assign({ cible: [], adresse: function () {}, partage: function () {}, perdu: function () {} }, hote);
+    var L = listes(g), cur = L[0], q = "", f = "", tri = "", manque = false, avant = "", vue = "stats", sp = "", but = {}, connus = [], db, vise = -1, cible = "";
     var T = function (k) { return esc(tr(U[k], lang)); };
     box.innerHTML = '<p class="album-info">' + T("charge") + "</p>";
-    return charge(g).then(function (d) { db = d; depart(); cadre(); }, function () { box.innerHTML = '<p class="album-info">' + T("panne") + "</p>"; });
+    return charge(g).then(function (d) { db = d; depart(); var k = arrive(hote.cible); cadre(); if (k) montre(k, true); else if (k === null) hote.perdu(); }, function () { box.innerHTML = '<p class="album-info">' + T("panne") + "</p>"; });
 
     function depart() { var c = arr((db.voulus || {}).cm)[0]; but = c ? { cm: c.id, t: c.t, d: c.d } : {}; }
+    /* un lien vers un perso : ouvre sa liste. Renvoie sa cle, "" si le lien n'en donne pas, null s'il n'est plus la */
+    function arrive(a) {
+      a = arr(a).slice(); var l = L.filter(function (l) { return l.adr && l.adr === a[0]; })[0]; if (l) { cur = l; a.shift(); }
+      var k = a[0], mien = function (f) { return miens().filter(f)[0]; }, x; if (!k) return "";
+      if (cur.libre) {
+        if (a[1] === "sparks" && mien(function (x) { return x.e.sparks; })) vue = "sparks";
+        var n = +(k.match(/(\d+)$/) || [])[1];
+        x = mien(function (x) { return adresse(db, cur, x.e, x.p) === k; }) || mien(function (x) { return n && x.e.num === n; });
+        return x ? adresse(db, cur, x.e, x.p) : null;
+      }
+      var u = adresses(db, cur), id = u.vers[k]; if (!has(id)) return null;
+      if (!mien(function (x) { return x.p.id === id; })) { if (!absents().some(function (p) { return p.id === id; })) return null; manque = true; }
+      return u.de[id];
+    }
+    /* entoure une fiche et met son nom dans l'adresse de la page ; "" pour ne plus rien montrer */
+    function montre(k, va) {
+      cible = k; var F = null;
+      Array.prototype.forEach.call(box.querySelectorAll(".fiches .fiche"), function (f) { var o = !!k && f.dataset.perso === k; f.classList.toggle("cible", o); if (o) F = f; });
+      ecrit(); if (F && va) centre(F);
+      return F;
+    }
+    function suite() { return cible ? [cur.adr, cible, sparks() && "sparks"].filter(Boolean) : []; }
+    function ecrit() { var f = cible && box.querySelector(".fiche.cible .nom"); hote.adresse(suite(), f ? f.textContent : ""); }
+    // les fiches hors ecran n'ont pas encore leur vraie hauteur : on revise jusqu'a ce que plus rien ne bouge
+    function centre(f) {
+      var n = 0, y = null; (function pas() {
+        if (!f.isConnected || n++ > 60) return;
+        f.scrollIntoView({ block: f.offsetHeight > window.innerHeight * .7 ? "start" : "center" });
+        var t = f.getBoundingClientRect().top; if (n > 10 && Math.abs(t - y) < 1) return; y = t; requestAnimationFrame(pas);
+      })();
+    }
     function miens() { return possede(g, cur).map(function (e) { return { e: e, p: trouve(db, cur, e) }; }).filter(function (x) { return x.p; }); }
     function sparks() { return !!cur.sparks && vue !== "stats"; }
     function parents() { return !!cur.sparks && vue === "parent"; }
@@ -499,12 +551,19 @@ window.Album = (function () {
       box.querySelector(".manque input").onchange = function () { manque = this.checked; if (manque) avant = tri; else tri = avant; outils(); peint(); };
       box.querySelector(".outils").onclick = function (e) {
         var b = e.target.closest("button"); if (!b || b.closest(".qui")) return;
-        if (b.dataset.liste) { cur = L[+b.dataset.liste]; f = ""; tri = avant = ""; sp = ""; outils(); }
-        else if (b.dataset.vue) { vue = b.dataset.vue; tri = ""; sp = ""; outils(); }
+        if (b.dataset.liste) { cur = L[+b.dataset.liste]; f = ""; tri = avant = ""; sp = ""; cible = ""; ecrit(); outils(); }
+        else if (b.dataset.vue) { vue = b.dataset.vue; tri = ""; sp = ""; ecrit(); outils(); }
         else if (b.dataset.sp !== undefined) return choisit(b.dataset.sp);
         else if (b.dataset.f !== undefined) f = b.dataset.f;
         peint();
       };
+      // un clic sur une fiche la montre, un deuxieme la relache ; le bouton donne son lien
+      box.querySelector(".fiches").onclick = function (e) {
+        var F = e.target.closest("[data-perso]"), b = e.target.closest(".partage"); if (!F || !b && (e.target.closest("a, button, details") || String(window.getSelection()))) return;
+        montre(b || F.dataset.perso !== cible ? F.dataset.perso : "");
+        if (b) hote.partage(suite(), F.querySelector(".nom").textContent);
+      };
+      box.querySelector(".manque input").checked = manque;
       choix(); outils(); peint();
     }
     /* ---------- le choix de l'uma a entrainer : un bouton, une recherche et la liste ---------- */
@@ -630,7 +689,7 @@ window.Album = (function () {
         var l = connus.filter(function (s) { return s.f === k; }).sort(function (a, b) { return k === "p" ? a.k - b.k : a.n.localeCompare(b.n); });
         return l.length ? '<optgroup label="' + esc(tr(FAMILLE[k][1], lang)) + '">' + l.map(function (s) { return '<option value="' + s.k + '"' + (s.k === sp ? " selected" : "") + ">" + esc(s.n) + " (max " + s.max + "★)</option>"; }).join("") + "</optgroup>" : "";
       }).join("");
-      var libres = cur.libre ? [] : absents(), o = parents() ? ["parent"].concat(E && but.d ? ["chance"] : [], E ? ["aff"] : [], ["fort", "nom"]) : S ? ["spark", "fort", "nom"] : manque && !cur.libre && !cur.galerie ? ["rarete", "nom"] : cur.tris; if (o.indexOf(tri) < 0) tri = o[0];
+      var libres = cur.libre ? [] : absents(), o = parents() ? ["parent"].concat(E && but.d ? ["chance"] : [], E ? ["aff"] : [], ["fort", "nom"]) : S ? ["spark", "fort", "date", "nom"] : manque && !cur.libre && !cur.galerie ? ["rarete", "nom"] : cur.tris; if (o.indexOf(tri) < 0) tri = o[0];
       $(".tri select").innerHTML = o.map(function (k) { return '<option value="' + k + '"' + (k === tri ? " selected" : "") + ">" + esc(nomTri(k)) + "</option>"; }).join("");
       $(".manque").hidden = !libres.length; $(".manque span").textContent = tr(U.manque, lang) + " (" + libres.length + ")";
       $(".cherche input").placeholder = tr(U[S ? "chercheSpark" : cur.galerie ? "chercheSkin" : "court"], lang);
@@ -642,7 +701,7 @@ window.Album = (function () {
       var ap = BUTS.map(function (b) { return but[b[0]]; }).filter(Boolean).map(function (k) { return esc(spark(db, k).n) + " <b>" + LETTRES[aptitude(p, k)] + "</b>"; });
       var cr = p.cr.map(function (v, i) { return v ? spark(db, i + 1).n + " +" + v + (en ? "%" : " %") : ""; }).filter(Boolean), n = count(mine, function (x) { return chara(x.p.id) === chara(p.id); });
       return "<b>" + esc(p.n) + "</b>" + dp + ap.join(", ") + "." + (cr.length ? " " + (en ? "Grows faster in " : "Elle progresse plus vite en ") + esc(et(cr)) + "." : "") +
-        (n ? " " + (en ? plural(n, "trained " + p.n + " is", "trained " + p.n + " are") + " hidden: an uma cannot be her own parent." : plural(n, esc(p.n) + " entraînée est cachée", esc(p.n) + " entraînées sont cachées") + " : une uma ne peut pas être son propre parent.") : "");
+        (n ? " " + (en ? plural(n, "veteran " + p.n + " is", "veteran " + p.n + " are") + " hidden: an uma cannot be her own parent." : plural(n, "vétéran " + esc(p.n) + " est caché", "vétérans " + esc(p.n) + " sont cachés") + " : une uma ne peut pas être son propre parent.") : "");
     }
     /* la liste des skills voulus pour ce qui est choisi, avec le nombre d'umas qui l'ont */
     function veut() {
@@ -679,7 +738,7 @@ window.Album = (function () {
         return s(a).localeCompare(s(b)) || a.p.n.localeCompare(b.p.n) || String(a.p.t || "").localeCompare(b.p.t || "") || (b.e.score || 0) - (a.e.score || 0);
       });
       var titres = R.g ? l.map(R.g) : [], n = {}; titres.forEach(function (t) { n[t] = (n[t] || 0) + 1; });
-      var opt = { sparks: S, but: parents() ? but : null, mis: c.ks.length < 6 ? c.ks : [], lignes: 0 };
+      var opt = { sparks: S, cible: cible, but: parents() ? but : null, mis: c.ks.length < 6 ? c.ks : [], lignes: 0 };
       if (S) l.forEach(function (x) { var t = lignes(x.e, db, opt); opt.lignes = Math.max(opt.lignes, t.haut.length + t.bas.length); });
       var html = l.map(function (x, i) {
         return (R.g && titres[i] !== titres[i - 1] ? '<li class="groupe"><h3>' + esc(titres[i]) + "</h3><span>" + n[titres[i]] + "</span></li>" : "") + fiche(g, cur, seuls ? null : x.e, x.p, db, lang, opt);
@@ -692,5 +751,6 @@ window.Album = (function () {
   function jour(s, lang, court) { var d = new Date(s + "T12:00:00"); return isNaN(d) ? s : d.toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", !court ? { day: "numeric", month: "long", year: "numeric" } : lang === "en" ? { day: "numeric", month: "short", year: "numeric" } : { day: "2-digit", month: "2-digit", year: "numeric" }); }
   function mois(s, lang) { var d = new Date(s + "T12:00:00"), t = isNaN(d) ? s : d.toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", { month: "long", year: "numeric" }); return t.charAt(0).toUpperCase() + t.slice(1); }
 
-  return { jeux: J, monte: monte, listes: listes, donnees: donnees, charge: charge, trouve: trouve, arme: arme, fiche: fiche, image: image, tenue: tenue, prix: PRIX, nomTenue: nomTenue, jour: jour, plain: plain, nom: nom, teinte: teinte, esc: esc, pic: pic };
+  return { jeux: J, monte: monte, listes: listes, donnees: donnees, charge: charge, trouve: trouve, arme: arme, fiche: fiche, image: image, tenue: tenue, prix: PRIX, nomTenue: nomTenue, jour: jour, plain: plain, nom: nom, teinte: teinte, esc: esc, pic: pic,
+    possede: possede, sortis: sortis, adresse: adresse, lignee: lignee, rang: rang, lbPeut: lbPeut, nivMax: nivMax };   // pour atelier/apercus.js
 })();

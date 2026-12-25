@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Myuki</title>
-<!-- Une adresse qui n'existe pas renvoie sur l'accueil -->
-<script>location.replace("/");</script>
-<meta http-equiv="refresh" content="0; url=/">
+<!-- Une adresse qui n'existe pas renvoie sur l'accueil ; un lien de perso sans page d'aperçu (/p/jeu/perso) ouvre quand même le site dessus -->
+<script>location.replace("/" + (/^\/p\/./.test(location.pathname) ? "#" + location.pathname.slice(3) + (location.hash === "#sparks" ? "/sparks" : "") : ""));</script>
+<noscript><meta http-equiv="refresh" content="0; url=/"></noscript>
 <style>html { background: #5d7a22; color: #f7f2e5; font: 600 18px/1.5 system-ui, sans-serif; } body { margin: 40px 24px; } a { color: inherit; }</style>
 </head>
 <body><a href="/">Aller sur la page de Myuki</a></body>

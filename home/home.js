@@ -18,6 +18,8 @@
     close: { fr: "Fermer", en: "Close" },
     copied: { fr: "copié", en: "copied" },
     copy: { fr: "Copier", en: "Copy" },
+    link: { fr: "Lien copié", en: "Link copied" },
+    gone: { fr: "Ce perso n'est plus dans la liste.", en: "This character is no longer in the list." },
     cover: { fr: "Accueil", en: "Home" },
     updated: { fr: "Mis à jour", en: "Updated" },
     pages: { fr: "Mes pages sur ce jeu", en: "My pages about this game" },
@@ -255,7 +257,15 @@
     e.preventDefault();
     if (performance.now() >= unlock) go(to);
   });
-  addEventListener("hashchange", function () { var i = indexOf(location.hash.slice(1) || "top"); if (i >= 0) go(i); });
+  /* l'adresse : #jeu, ou #jeu/perso qui ouvre aussi le panneau sur ce perso (voir "l'adresse d'un perso" dans album.js) */
+  function route() {
+    var h = location.hash.slice(1).split("/").map(function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } }), i = indexOf(h[0] || "top"), suite = h.slice(1).filter(Boolean);
+    if (i < 0) return false;
+    if (sheet.open && (i !== cur || !suite.length)) sheet.close();
+    go(i); if (suite.length && pages[i].game) more(h[0], suite);
+    return true;
+  }
+  addEventListener("hashchange", route);
 
   /* ---------- clics ---------- */
   function spot(e) { if (e.detail === 0) { var r = e.target.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; } return [e.clientX, e.clientY]; }
@@ -278,18 +288,33 @@
 
   /* ---------- copier ---------- */
   var toast = $("#toast"), toastT;
-  function copy(text, label) {
-    var done = function () { toast.textContent = label + " " + t(T.copied) + " : " + text; toast.classList.add("up"); clearTimeout(toastT); toastT = setTimeout(function () { toast.classList.remove("up"); }, 2400); };
+  function dit(texte, ms) {
+    toast.textContent = texte;
+    if (toast.showPopover) { if (toast.matches(":popover-open")) toast.hidePopover(); toast.showPopover(); void toast.offsetWidth; }   // au-dessus du panneau ouvert
+    toast.classList.add("up"); clearTimeout(toastT); toastT = setTimeout(function () { toast.classList.remove("up"); }, ms);
+  }
+  function copy(text, label, fait) {
+    var done = function () { dit(fait || label + " " + t(T.copied) + " : " + text, 2400); };
     var old = function () {
-      var a = document.createElement("textarea"); a.value = text; a.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(a); a.select();
+      var a = document.createElement("textarea"); a.value = text; a.style.cssText = "position:fixed;opacity:0"; (sheet.open ? sheet : document.body).appendChild(a); a.select();
       var ok = false; try { ok = document.execCommand("copy"); } catch (e) {} a.remove();
-      if (ok) done(); else { toast.textContent = label + " : " + text; toast.classList.add("up"); clearTimeout(toastT); toastT = setTimeout(function () { toast.classList.remove("up"); }, 6000); }
+      if (ok) done(); else dit(label + " : " + text, 6000);
     };
     if (navigator.clipboard && isSecureContext) navigator.clipboard.writeText(text).then(done, old); else old();
   }
 
+  /* ---------- partager un perso ---------- */
+  function ancre(id, suite) { return "#" + [id].concat(suite).map(encodeURIComponent).join("/"); }
+  function partage(id, suite, nom) {
+    // le lien passe par une petite page d'apercu (atelier/apercus.js) : Discord y lit les infos du perso, et elle ouvre le site dessus
+    // depuis le PC (double-clic ou atelier), il donne quand meme l'adresse du site en ligne
+    var ici = /^https?:$/.test(location.protocol) && !/^(localhost|127\.|\[)/.test(location.hostname);
+    var url = (ici ? location.origin + location.pathname : $('meta[property="og:url"]').content) + "p/" + ancre(id, suite).slice(1).replace(/\/sparks$/, "#sparks"), c = function () { copy(url, nom, t(T.link) + " : " + nom); };
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) navigator.share({ title: "Myuki · " + nom, url: url }).catch(function (e) { if (e.name !== "AbortError") c(); }); else c();
+  }
+
   /* ---------- plus d'infos ---------- */
-  function more(id) {
+  function more(id, cible) {
     var p = pages[indexOf(id)], g = p.game, I = g.info || {}, full = window.Album.listes(id).length > 0;
     var maj = window.Album.donnees(id).maj, rows = I.rows || [], links = I.links || [], credits = g.characters.filter(function (c) { return c.artist; });
     sheet.innerHTML = '<button class="close" type="button" aria-label="' + esc(t(T.close)) + '"></button><div class="album-tete"><h2 id="sheet-title">' + esc(g.name) + "</h2><dl>" +
@@ -298,12 +323,16 @@
       (links.length ? "<div><h3>" + L(T.pages) + "</h3><ul>" + links.map(function (l) { return "<li><a" + ext(l.url) + ">" + L(l.label) + "</a>" + (l.note ? "<span>" + L(l.note) + "</span>" : "") + "</li>"; }).join("") + "</ul></div>" : "") +
       (credits.length ? "<div><h3>" + L(T.art) + "</h3><ul>" + credits.map(function (c) { return "<li>" + esc(c.name) + " : " + (c.artistUrl ? "<a" + ext(c.artistUrl) + ">" + esc(c.artist) + "</a>" : "<b>" + esc(c.artist) + "</b>") + "</li>"; }).join("") + "</ul></div>" : "") + (full ? "</div>" : "");
     sheet.classList.toggle("album", full); sheet.scrollTop = 0;
-    if (full) window.Album.monte($(".collection", sheet), id, lang, g.region !== "jp");
+    if (full) window.Album.monte($(".collection", sheet), id, lang, g.region !== "jp", {
+      cible: cible, partage: function (suite, nom) { partage(id, suite, nom); }, perdu: function () { history.replaceState(null, "", "#" + id); dit(t(T.gone), 4000); },
+      adresse: function (suite, nom) { if (!sheet.open) return; history.replaceState(null, "", ancre(id, suite)); title(); if (nom) document.title = "Myuki · " + nom; }
+    });
     sheet.classList.toggle("at-right", g.side === "left");
     sheet.style.setProperty("--accent", palOf(p).accent);
     if (!sheet.open) sheet.showModal();
   }
   sheet.addEventListener("click", function (e) { if (e.target === sheet || e.target.closest(".close")) sheet.close(); });
+  sheet.addEventListener("close", function () { if (!sheet.open && location.hash.indexOf("/") > 0) { history.replaceState(null, "", "#" + pages[cur].id); title(); } });
 
   /* ---------- langue ---------- */
   var langBtn = $("#lang");
@@ -341,7 +370,7 @@
   var begun = false;
   function begin() {
     if (begun) return; begun = true; layout();
-    var i = indexOf(location.hash.slice(1)); go(i > 0 ? i : 0);
+    if (!route()) go(0);
     setTimeout(function () { pages.forEach(load); }, 1200);
   }
   // on attend un peu les polices, sans jamais bloquer la page si elles trainent
