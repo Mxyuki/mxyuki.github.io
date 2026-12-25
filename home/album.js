@@ -70,16 +70,18 @@ window.Album = (function () {
         { k: "lv", t: "nombre", n: { fr: "Niveau" }, max: 90, min: 1 },
         { k: "uelv", t: "nombre", n: { fr: "Niveau de l'UE" }, max: 60, min: 0, si: function (e) { return e.ue > 0; } },
         { k: "bond", t: "nombre", n: { fr: "Affection" }, max: 100, min: 1 },
-        { k: "skills", t: "nombres", n: { fr: "Skills" }, noms: function () { return ["EX", "Normale", "Passive", "Sub"]; }, max: function (i) { return i ? 10 : 5; }, min: 1 },
+        { k: "skills", t: "nombres", n: { fr: "Skills" }, noms: function () { return ["EX", "Normale", "Passive", "Sub"]; }, max: function (i) { return i ? 10 : 5; }, min: function (i) { return i ? 0 : 1; } },
         { k: "gear", t: "nombres", n: { fr: "Équipement (tier)" }, noms: function (p) { return p.eq; }, max: function (i, p, db) { return db.tiers || 10; }, min: 0 },
-        { k: "bondgear", t: "nombre", n: { fr: "Équipement unique (tier)" }, max: 2, min: 0, si: function (e, p) { return p.bg; } }
+        { k: "bondgear", t: "nombre", n: { fr: "Équipement unique (tier)" }, max: 2, min: 0, si: function (e, p) { return p.bg; } },
+        { k: "talent", t: "nombres", n: { fr: "Talents (Talent Unlock)" }, noms: function () { return ["HP", "ATK", "Soin"]; }, max: function () { return 25; }, min: 0 }
       ],
       force: function (e) { return (e.star || 0) * 1e6 + (e.ue || 0) * 1e6 + (e.lv || 0) * 1e3 + sum(e.skills); },
       corps: function (e, p, db, g, lang) {
         var K = lang === "en" ? ["EX", "Basic", "Enhanced", "Sub"] : ["EX", "Normale", "Passive", "Sub"];
         return row("rang", (e.ue > 0 ? stars(e.ue, "bleu", "UE " + e.ue) : stars(e.star, "", e.star + " / 5")) + (e.ue > 0 ? tag("UE" + (e.uelv ? " " + e.uelv : ""), "bleu") : "") + (e.bond ? tag("♥ " + e.bond) : "")) +
-          row("ics sorts", arr(e.skills).map(function (n, i) { var s = p.sk[i] || [], m = n >= (i ? 10 : 5); return icon(g, s[1] && "k/" + s[1], m ? "M" : n, K[i] + " : " + (s[0] || "") + " (" + n + ")", m); }).join("")) +
-          row("ics equip", arr(e.gear).map(function (n, i) { return n > 0 ? icon(g, "e/" + p.eq[i] + n, "T" + n, p.eq[i] + " T" + n, n >= (db.tiers || 10)) : ""; }).join("") + (e.bondgear > 0 ? tag("Unique T" + e.bondgear) : ""));
+          row("ics sorts", arr(e.skills).map(function (n, i) { var s = p.sk[i] || [], m = n >= (i ? 10 : 5); return icon(g, s[1] && "k/" + s[1], m ? "M" : n || "–", K[i] + " : " + (s[0] || "") + " (" + (n || (lang === "en" ? "locked" : "pas débloqué")) + ")", m); }).join("")) +
+          row("ics equip", arr(e.gear).map(function (n, i) { return n > 0 ? icon(g, "e/" + p.eq[i] + n, "T" + n, p.eq[i] + " T" + n, n >= (db.tiers || 10)) : ""; }).join("") + (e.bondgear > 0 ? tag("Unique T" + e.bondgear) : "")) +
+          row("talents", arr(e.talent).map(function (n, i) { return n > 0 ? tag(["HP", "ATK", lang === "en" ? "Healing" : "Soin"][i] + " +" + n, "bleu") : ""; }).join(""));
       },
       bilan: function (l, tot, lang) {
         var ue = count(l, function (e) { return e.ue > 0; }), m = count(l, function (e) { var s = arr(e.skills); return s.length === 4 && s[0] >= 5 && s[1] >= 10 && s[2] >= 10 && s[3] >= 10; });
