@@ -375,7 +375,7 @@ window.Album = (function () {
   function charge(g) {
     if (window.DB && window.DB[g]) return Promise.resolve(prepare(g));
     return attente[g] = attente[g] || new Promise(function (ok, non) {
-      var s = document.createElement("script"); s.src = "home/db/" + g + ".js";
+      var s = document.createElement("script"); s.src = "home/db/" + g + ".js" + (document.documentElement.dataset.v ? "?v=" + document.documentElement.dataset.v : "");
       s.onload = function () { ok(prepare(g)); }; s.onerror = function () { delete attente[g]; s.remove(); non(); }; document.head.appendChild(s);
     });
   }
