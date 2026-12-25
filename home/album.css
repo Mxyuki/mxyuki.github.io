@@ -77,10 +77,12 @@
 .stars.bleu { background: #2c7fd6; }
 .gems { display: inline-flex; gap: 0; }
 .gems i { width: 17px; height: 17px; margin-right: -3px; clip-path: var(--lozenge); background: #d5cdb6; }
-.gems i.on { background: #2c7fd6; }
+.gems i.on, .gems i.peut { background: #2c7fd6; }
+.gems i.peut { position: relative; } .gems i.peut::after { content: ""; position: absolute; inset: 3px; clip-path: var(--lozenge); background: #fffdf6; }
 .puce { font: 700 14px/1 var(--text); padding: 4px 7px 5px; background: #ece5d2; color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .puce.fort { background: var(--ink); color: var(--ivory); }
-.puce.bleu { background: #1f5fa8; color: #fff; }
+.puce.bleu { background: #1f5fa8; color: #fff; } .puce.peut { background: none; color: #1f5fa8; box-shadow: inset 0 0 0 1.5px #1f5fa8; }
+.fiche .nivmax { white-space: normal; margin-top: 6px; } .nivmax b { color: var(--ink); }
 
 /* icones de skills : le niveau dessous ; equipement : le tier a cote */
 .fiche .ics { gap: 5px; }

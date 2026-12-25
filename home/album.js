@@ -12,8 +12,8 @@ window.Album = (function () {
 
   /* ---------- petits morceaux de fiche ---------- */
   function stars(n, cls, label) { return n > 0 ? '<span class="stars ' + (cls || "") + '" style="--n:' + n + '" role="img" aria-label="' + esc(label || n + " / 5") + '"></span>' : ""; }
-  function gems(n, max, label) {
-    var s = ""; for (var i = 0; i < max; i++) s += "<i" + (i < n ? ' class="on"' : "") + "></i>";
+  function gems(n, max, label, peut) {      // peut : ce qui est atteignable en plus, en contour
+    var s = ""; for (var i = 0; i < max; i++) s += "<i" + (i < n ? ' class="on"' : i < peut ? ' class="peut"' : "") + "></i>";
     return '<span class="gems" role="img" aria-label="' + esc(label) + '">' + s + "</span>";
   }
   function icon(game, name, text, title, max) {
@@ -21,6 +21,9 @@ window.Album = (function () {
   }
   function row(cls, html) { return html ? '<div class="ligne ' + cls + '">' + html + "</div>" : ""; }
   function tag(text, cls) { return '<span class="puce ' + (cls || "") + '">' + esc(text) + "</span>"; }
+  /* Cartes Uma : le limit break et le niveau qu'on aurait en utilisant les copies gardees en reserve */
+  function lbPeut(e) { return Math.min(4, (e.lb || 0) + (e.copies || 0)); }
+  function nivMax(p, lb) { return 15 + 5 * p.r + 5 * lb; }
   function sum(a) { return arr(a).reduce(function (x, y) { return x + (+y || 0); }, 0); }
   function count(list, f) { return list.filter(f).length; }
   function plural(n, one, many) { return n + " " + (n > 1 ? many : one); }
@@ -317,12 +320,18 @@ window.Album = (function () {
         sous: function (p) { return p.t; },
         champs: [
           { k: "lb", t: "nombre", n: { fr: "Limit break (4 = MLB)" }, max: 4, min: 0 },
+          { k: "copies", t: "nombre", n: { fr: "Copies en réserve" }, max: 999, min: 0 },
           { k: "lv", t: "nombre", n: { fr: "Niveau" }, max: function (p) { return [40, 45, 50][p.r - 1]; }, min: 1 }
         ],
-        tris: ["fort", "rarete", "lv", "nom"], rar: function (p) { return [p.r, ["R", "SR", "SSR"][p.r - 1] || ""]; },
-        force: function (e, p) { return (p.r || 0) * 1e6 + (e.lb || 0) * 1e4 + (e.lv || 0); },
-        corps: function (e, p, db, g, lang) { return row("rang", tag(["R", "SR", "SSR"][p.r - 1] || "", p.r > 2 ? "fort" : "") + (e.lb >= 4 ? tag("MLB", "bleu") : "")) + row("mods", has(e.lb) ? gems(e.lb, 4, e.lb + " / 4") : ""); },
-        bilan: function (l, tot, lang, item) { var s = l.filter(function (e) { return (item(e) || {}).r === 3; }), m = count(s, function (e) { return e.lb >= 4; }); return lang === "en" ? [l.length + " of " + tot + " cards", s.length && s.length + " SSR", m && m + " SSR at MLB"] : [l.length + " cartes sur " + tot, s.length && s.length + " SSR", m && m + " SSR en MLB"]; }
+        tris: ["fort", "max", "rarete", "lv", "nom"], rar: function (p) { return [p.r, ["R", "SR", "SSR"][p.r - 1] || ""]; },
+        force: function (e, p) { return (p.r || 0) * 1e6 + lbPeut(e) * 1e5 + (e.lb || 0) * 1e3 + (e.lv || 0); },
+        corps: function (e, p, db, g, lang) {
+          var en = lang === "en", m = lbPeut(e), plus = m - (e.lb || 0), quoi = en ? "with " + plural(plus, "spare copy", "spare copies") : "avec " + plural(plus, "copie", "copies");
+          return row("rang", tag(["R", "SR", "SSR"][p.r - 1] || "", p.r > 2 ? "fort" : "") + (e.lb >= 4 ? tag("MLB", "bleu") : m >= 4 ? tag(en ? "MLB ready" : "MLB possible", "peut") : "")) +
+            row("mods", has(e.lb) ? gems(e.lb, 4, e.lb + " / 4" + (plus ? ", " + m + " / 4 " + quoi : ""), m) : "") +
+            (has(e.lb) ? '<small class="nivmax">' + (en ? "Max Lv. " : "Niv. max ") + "<b>" + nivMax(p, m) + "</b>" + (plus ? "<br>" + quoi : "") + "</small>" : "");
+        },
+        bilan: function (l, tot, lang, item) { var s = l.filter(function (e) { return (item(e) || {}).r === 3; }), m = count(s, function (e) { return e.lb >= 4; }), k = count(l, function (e) { return !(e.lb >= 4) && lbPeut(e) >= 4; }); return lang === "en" ? [l.length + " of " + tot + " cards", s.length && s.length + " SSR", m && m + " SSR at MLB", k && k + " more could be MLB with spare copies"] : [l.length + " cartes sur " + tot, s.length && s.length + " SSR", m && m + " SSR en MLB", k && plural(k, "autre peut", "autres peuvent") + " passer MLB avec les copies en réserve"]; }
       },
       {
         cle: "entrainees", titre: { fr: "Entraînées", en: "Trained" }, un: { fr: "uma entraînée", en: "trained uma" }, base: "persos", dossier: "p/", libre: true,
@@ -391,7 +400,7 @@ window.Album = (function () {
     fort: { fr: "Les plus forts", en: "Strongest" }, nom: { fr: "Nom", en: "Name" }, lv: { fr: "Niveau", en: "Level" },
     rarete: { fr: "Rareté", en: "Rarity" }, ue: { fr: "UE et étoiles", en: "UE and stars" }, bond: { fr: "Affinité", en: "Affinity" }, favoris: { fr: "Favoris", en: "Favourites" },
     affiche: { fr: "Afficher", en: "Show" }, stats: { fr: "Stats", en: "Stats" }, sparks: { fr: "Sparks", en: "Sparks" }, bleus: { fr: "Étoiles bleues", en: "Blue stars" },
-    prix: { fr: "Prix", en: "Price" }, perso: { fr: "Perso", en: "Operator" }, sortie: { fr: "Date de sortie", en: "Release date" }, chercheSkin: { fr: "Perso ou skin", en: "Operator or skin" },
+    max: { fr: "Niveau max possible", en: "Highest possible level" }, prix: { fr: "Prix", en: "Price" }, perso: { fr: "Perso", en: "Operator" }, sortie: { fr: "Date de sortie", en: "Release date" }, chercheSkin: { fr: "Perso ou skin", en: "Operator or skin" },
     rating: { fr: "Rating", en: "Rating" }, parent: { fr: "Meilleur parent", en: "Best parent" }, parentAide: { fr: "Meilleur parent pour", en: "Best parent for" },
     t: { fr: "Terrain", en: "Surface" }, d: { fr: "Distance", en: "Distance" }, s: { fr: "Style", en: "Style" }, stat: { fr: "Stat", en: "Stat" },
     calcul: { fr: "Comment c'est noté ?", en: "How is this scored?" },
@@ -456,6 +465,7 @@ window.Album = (function () {
       var fav = function (x) { return x.e.fav ? 1 : 0; }, r = function (x) { return cur.rar(x.p); };
       if (/^st\d$/.test(k)) return { v: function (x) { return [arr(x.e.stats)[+k[2]] || 0]; } };
       if (k === "nom") return { v: function () { return []; }, s: function (x) { return x.p.n; } };
+      if (k === "max") return { v: function (x) { return [nivMax(x.p, lbPeut(x.e)), cur.force(x.e, x.p)]; }, g: function (x) { return (lang === "en" ? "Max Lv. " : "Niv. max ") + nivMax(x.p, lbPeut(x.e)); } };
       if (k === "perso") return { v: function () { return []; } };
       if (k === "prix") return { v: function (x) { return [PRIX.indexOf(x.p.cat)]; }, g: function (x) { return nom(x.p.cat, lang); } };
       if (k === "sortie") return { v: function (x) { return [+x.p.date.replace(/-/g, "") || 0]; }, g: function (x) { return x.p.date.slice(0, 4) || (lang === "en" ? "Elite skins" : "Skins d'élite"); } };
