@@ -60,6 +60,13 @@ window.Album = (function () {
     var u = i - 18, l = "GFEDCBAS"[Math.floor(u / 10)] || "S"; return "U" + l + (u % 10 || "");
   }
   // la couleur du rang, comme dans le jeu : G, F, E... S dore, SS dore brillant, U (UG, UF...) arc-en-ciel
+  /* un veteran : sa run etait en Independent Training ou jouee a la main, et les fans qu'elle a rapportes */
+  var RUN = { ind: { fr: "Independent", en: "Independent", t: { fr: "Run faite toute seule, en Independent Training", en: "Career done by Independent Training" } }, main: { fr: "À la main", en: "Manual", t: { fr: "Run jouée à la main", en: "Career played by hand" } } };
+  function corpsRun(e, lang, vide) {
+    var r = RUN[e.run], h = (r ? '<span class="puce ' + e.run + '" title="' + esc(tr(r.t, lang)) + '">' + esc(tr(r, lang)) + "</span>" : "") +
+      (e.fans ? '<span class="fans" title="' + (lang === "en" ? "Fans gained during the career" : "Fans gagnés pendant la run") + '"><b>' + esc(e.fans.toLocaleString(lang === "en" ? "en" : "fr")) + "</b> fans</span>" : "");
+    return row("run", h || (vide ? '<span class="puce" style="visibility:hidden">-</span>' : ""));      // vide : garde la meme hauteur que les autres
+  }
   function tagRang(r) { return tag(r, "rg rg-" + (/^SS/.test(r) ? "ss" : r[0].toLowerCase())); }
   var STATS = [["speed", "Spd"], ["stamina", "Sta"], ["power", "Pow"], ["guts", "Guts"], ["wit", "Wit"]];
 
@@ -381,11 +388,11 @@ window.Album = (function () {
       {
         cle: "entrainees", adr: "veterans", titre: { fr: "Vétérans", en: "Veterans" }, un: { fr: "vétéran", en: "veteran" }, base: "persos", dossier: "p/", libre: true,
         sous: function (p) { return p.t; },
-        champs: [], sparks: true, tris: ["fort", "date", "st0", "st1", "st2", "st3", "st4", "nom"],
+        champs: [], sparks: true, tris: ["fort", "date", "fans", "st0", "st1", "st2", "st3", "st4", "nom"],
         force: function (e) { return e.score || 0; },
         quand: function (e) { return e.date; },        // la date en petit, en haut a droite
         corps: function (e, p, db, g, lang, opt) {
-          return row("rang", tagRang(rang(e.score || 0, db)) + tag((e.score || 0).toLocaleString(lang === "en" ? "en" : "fr"))) + (opt && opt.sparks ? corpsSparks(e, db, g, lang, opt) :
+          return row("rang", tagRang(rang(e.score || 0, db)) + tag((e.score || 0).toLocaleString(lang === "en" ? "en" : "fr"))) + corpsRun(e, lang, opt && opt.sparks) + (opt && opt.sparks ? corpsSparks(e, db, g, lang, opt) :
             '<dl class="stats">' + arr(e.stats).map(function (v, i) { return '<div style="--c:' + teinte(STATS[i][0]) + '"><dt>' + STATS[i][1] + "</dt><dd>" + esc(v) + "</dd></div>"; }).join("") + "</dl>");
         },
         bilan: function (l, tot, lang, item, db) { var b = l.reduce(function (m, e) { return Math.max(m, e.score || 0); }, 0); return lang === "en" ? [plural(l.length, "veteran", "veterans"), b && "best rank " + rang(b, db)] : [plural(l.length, "vétéran", "vétérans"), b && "meilleur rang " + rang(b, db)]; }
@@ -466,7 +473,7 @@ window.Album = (function () {
     rarete: { fr: "Rareté", en: "Rarity" }, ue: { fr: "UE et étoiles", en: "UE and stars" }, bond: { fr: "Affinité", en: "Affinity" }, favoris: { fr: "Favoris", en: "Favourites" },
     affiche: { fr: "Afficher", en: "Show" }, stats: { fr: "Stats", en: "Stats" }, sparks: { fr: "Sparks", en: "Sparks" }, bleus: { fr: "Étoiles bleues", en: "Blue stars" },
     max: { fr: "Niveau max possible", en: "Highest possible level" }, prix: { fr: "Prix", en: "Price" }, perso: { fr: "Perso", en: "Operator" }, sortie: { fr: "Date de sortie", en: "Release date" }, chercheSkin: { fr: "Perso ou skin", en: "Operator or skin" },
-    rating: { fr: "Rating", en: "Rating" }, date: { fr: "Date d'obtention", en: "Date trained" }, parent: { fr: "Meilleur parent", en: "Best parent" }, parentAide: { fr: "Meilleur parent pour", en: "Best parent for" }, nImporte: { fr: "N'importe quelle uma", en: "Any uma" }, chercheUma: { fr: "Chercher une uma", en: "Search an uma" },
+    rating: { fr: "Rating", en: "Rating" }, date: { fr: "Date d'obtention", en: "Date trained" }, fans: { fr: "Fans", en: "Fans" }, parent: { fr: "Meilleur parent", en: "Best parent" }, parentAide: { fr: "Meilleur parent pour", en: "Best parent for" }, nImporte: { fr: "N'importe quelle uma", en: "Any uma" }, chercheUma: { fr: "Chercher une uma", en: "Search an uma" },
     tiennes: { fr: "Tes umas", en: "Owned umas" }, autresUmas: { fr: "Les autres", en: "The others" }, enlever: { fr: "Enlever l'uma choisie", en: "Clear the chosen uma" }, aff: { fr: "Affinité", en: "Affinity" }, chance: { fr: "Chance de S", en: "Chance of S" },
     t: { fr: "Terrain", en: "Surface" }, d: { fr: "Distance", en: "Distance" }, s: { fr: "Style", en: "Style" }, stat: { fr: "Stat", en: "Stat" },
     calcul: { fr: "Comment c'est noté ?", en: "How is this scored?" },
@@ -616,6 +623,7 @@ window.Album = (function () {
       if (/^st\d$/.test(k)) return { v: function (x) { return [arr(x.e.stats)[+k[2]] || 0]; } };
       if (k === "nom") return { v: function () { return []; }, s: function (x) { return x.p.n; } };
       if (k === "date") return { v: function (x) { return [+String(x.e.date || "").replace(/-/g, "") || 0, x.e.score || 0]; }, g: function (x) { return x.e.date ? mois(x.e.date, lang) : lang === "en" ? "No date" : "Sans date"; } };
+      if (k === "fans") return { v: function (x) { return [x.e.fans || 0, x.e.score || 0]; } };
       if (k === "max") return { v: function (x) { return [nivMax(x.p, lbPeut(x.e)), cur.force(x.e, x.p)]; }, g: function (x) { return (lang === "en" ? "Max Lv. " : "Niv. max ") + nivMax(x.p, lbPeut(x.e)); } };
       if (k === "perso") return { v: function () { return []; } };
       if (k === "prix") return { v: function (x) { return [PRIX.indexOf(x.p.cat)]; }, g: function (x) { return nom(x.p.cat, lang); } };
@@ -689,7 +697,7 @@ window.Album = (function () {
         var l = connus.filter(function (s) { return s.f === k; }).sort(function (a, b) { return k === "p" ? a.k - b.k : a.n.localeCompare(b.n); });
         return l.length ? '<optgroup label="' + esc(tr(FAMILLE[k][1], lang)) + '">' + l.map(function (s) { return '<option value="' + s.k + '"' + (s.k === sp ? " selected" : "") + ">" + esc(s.n) + " (max " + s.max + "★)</option>"; }).join("") + "</optgroup>" : "";
       }).join("");
-      var libres = cur.libre ? [] : absents(), o = parents() ? ["parent"].concat(E && but.d ? ["chance"] : [], E ? ["aff"] : [], ["fort", "nom"]) : S ? ["spark", "fort", "date", "nom"] : manque && !cur.libre && !cur.galerie ? ["rarete", "nom"] : cur.tris; if (o.indexOf(tri) < 0) tri = o[0];
+      var libres = cur.libre ? [] : absents(), o = parents() ? ["parent"].concat(E && but.d ? ["chance"] : [], E ? ["aff"] : [], ["fort", "nom"]) : S ? ["spark", "fort", "date", "fans", "nom"] : manque && !cur.libre && !cur.galerie ? ["rarete", "nom"] : cur.tris; if (o.indexOf(tri) < 0) tri = o[0];
       $(".tri select").innerHTML = o.map(function (k) { return '<option value="' + k + '"' + (k === tri ? " selected" : "") + ">" + esc(nomTri(k)) + "</option>"; }).join("");
       $(".manque").hidden = !libres.length; $(".manque span").textContent = tr(U.manque, lang) + " (" + libres.length + ")";
       $(".cherche input").placeholder = tr(U[S ? "chercheSpark" : cur.galerie ? "chercheSkin" : "court"], lang);
@@ -752,5 +760,5 @@ window.Album = (function () {
   function mois(s, lang) { var d = new Date(s + "T12:00:00"), t = isNaN(d) ? s : d.toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", { month: "long", year: "numeric" }); return t.charAt(0).toUpperCase() + t.slice(1); }
 
   return { jeux: J, monte: monte, listes: listes, donnees: donnees, charge: charge, trouve: trouve, arme: arme, fiche: fiche, image: image, tenue: tenue, prix: PRIX, nomTenue: nomTenue, jour: jour, plain: plain, nom: nom, teinte: teinte, esc: esc, pic: pic,
-    possede: possede, sortis: sortis, adresse: adresse, lignee: lignee, rang: rang, lbPeut: lbPeut, nivMax: nivMax };   // pour atelier/apercus.js
+    possede: possede, sortis: sortis, adresse: adresse, lignee: lignee, rang: rang, lbPeut: lbPeut, nivMax: nivMax, run: RUN };   // pour atelier/apercus.js
 })();
