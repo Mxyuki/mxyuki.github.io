@@ -62,6 +62,9 @@ window.Album = (function () {
   // la couleur du rang, comme dans le jeu : G, F, E... S dore, SS dore brillant, U (UG, UF...) arc-en-ciel
   /* un veteran : sa run etait en Independent Training ou jouee a la main, et les fans qu'elle a rapportes */
   var RUN = { ind: { fr: "Independent", en: "Independent", t: { fr: "Run faite toute seule, en Independent Training", en: "Career done by Independent Training" } }, main: { fr: "À la main", en: "Manual", t: { fr: "Run jouée à la main", en: "Career played by hand" } } };
+  /* transferee : supprimee du jeu, mais gardee ici parce qu'elle a ete jouee a la main */
+  var TRANSF = { fr: "Transférée", en: "Transferred", t: { fr: "Plus dans le jeu : elle a été transférée", en: "No longer in the game: she was transferred" } };
+  function encoreLa(x) { return !x.e.transf; }
   function corpsRun(e, lang, vide) {
     var r = RUN[e.run], h = (r ? '<span class="puce ' + e.run + '" title="' + esc(tr(r.t, lang)) + '">' + esc(tr(r, lang)) + "</span>" : "") +
       (e.fans ? '<span class="fans" title="' + (lang === "en" ? "Fans gained during the career" : "Fans gagnés pendant la run") + '"><b>' + esc(e.fans.toLocaleString(lang === "en" ? "en" : "fr")) + "</b> fans</span>" : "");
@@ -395,7 +398,7 @@ window.Album = (function () {
           return row("rang", tagRang(rang(e.score || 0, db)) + tag((e.score || 0).toLocaleString(lang === "en" ? "en" : "fr"))) + corpsRun(e, lang, opt && opt.sparks) + (opt && opt.sparks ? corpsSparks(e, db, g, lang, opt) :
             '<dl class="stats">' + arr(e.stats).map(function (v, i) { return '<div style="--c:' + teinte(STATS[i][0]) + '"><dt>' + STATS[i][1] + "</dt><dd>" + esc(v) + "</dd></div>"; }).join("") + "</dl>");
         },
-        bilan: function (l, tot, lang, item, db) { var b = l.reduce(function (m, e) { return Math.max(m, e.score || 0); }, 0); return lang === "en" ? [plural(l.length, "veteran", "veterans"), b && "best rank " + rang(b, db)] : [plural(l.length, "vétéran", "vétérans"), b && "meilleur rang " + rang(b, db)]; }
+        bilan: function (l, tot, lang, item, db) { var b = l.reduce(function (m, e) { return Math.max(m, e.score || 0); }, 0), t = count(l, function (e) { return e.transf; }); return lang === "en" ? [plural(l.length, "veteran", "veterans"), t && t + " of them transferred", b && "best rank " + rang(b, db)] : [plural(l.length, "vétéran", "vétérans"), t && "dont " + plural(t, "uma transférée", "umas transférées"), b && "meilleur rang " + rang(b, db)]; }
       }
     ] }
   };
@@ -436,8 +439,8 @@ window.Album = (function () {
 
   function image(g, l, p, e) { return pic(g, p.img || (e && l.image && l.image(p, e)) || l.dossier + p.id); }
   function fiche(g, l, e, p, db, lang, opt) {
-    var c = l.filtre ? teinte(p[l.filtre]) : "var(--accent)", leg = e && l.legende ? l.legende(p, e, lang) : "", q = e && l.quand && l.quand(e), k = adresse(db, l, e, p), lien = esc((lang === "en" ? "Share the link to " : "Partager le lien de ") + p.n);
-    return '<li class="fiche' + (l.carte ? " carte" : "") + (l.buste ? " buste" : "") + (e ? "" : " absent") + (opt && k === opt.cible ? " cible" : "") + '" data-perso="' + esc(k) + '" style="--c:' + c + '"><div class="tete"' + (leg ? ' title="' + esc(leg) + '"' : "") + '><img alt="" loading="lazy" decoding="async" src="' + image(g, l, p, e) + '">' + (e && has(e.lv) ? '<span class="niv">' + (lang === "en" ? "Lv. " : "Niv. ") + esc(e.lv) + "</span>" : "") + "</div>" +
+    var c = l.filtre ? teinte(p[l.filtre]) : "var(--accent)", leg = e && l.legende ? l.legende(p, e, lang) : "", q = e && l.quand && l.quand(e), k = adresse(db, l, e, p), parti = e && e.transf, lien = esc((lang === "en" ? "Share the link to " : "Partager le lien de ") + p.n);
+    return '<li class="fiche' + (l.carte ? " carte" : "") + (l.buste ? " buste" : "") + (e ? "" : " absent") + (parti ? " transf" : "") + (opt && k === opt.cible ? " cible" : "") + '" data-perso="' + esc(k) + '" style="--c:' + c + '"><div class="tete"' + (leg ? ' title="' + esc(leg) + '"' : "") + '><img alt="" loading="lazy" decoding="async" src="' + image(g, l, p, e) + '">' + (e && has(e.lv) ? '<span class="niv">' + (lang === "en" ? "Lv. " : "Niv. ") + esc(e.lv) + "</span>" : "") + (parti ? '<span class="niv" title="' + esc(tr(TRANSF.t, lang)) + '">' + esc(tr(TRANSF, lang)) + "</span>" : "") + "</div>" +
       '<div class="corps">' + (q ? '<time class="quand" datetime="' + esc(q) + '" title="' + (lang === "en" ? "Trained on " : "Entraînée le ") + esc(jour(q, lang)) + '">' + esc(jour(q, lang, true)) + "</time>" : "") + '<b class="nom">' + (e && e.fav ? '<i class="fav" title="' + (lang === "en" ? "Favourite" : "Favori") + '"></i>' : "") + esc(p.n) + '</b><small>' + esc(l.sous(p, lang) || "") + "</small>" + (e ? l.corps(e, p, db, g, lang, opt) : "") + "</div>" + (!opt ? "" : '<button type="button" class="partage" title="' + lien + '" aria-label="' + lien + '"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.6 9l6.8-3.6M6.6 11l6.8 3.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="4.8" cy="10" r="2.6"/><circle cx="15.2" cy="4.5" r="2.6"/><circle cx="15.2" cy="15.5" r="2.6"/></svg></button>') + "</li>";
   }
 
@@ -676,6 +679,7 @@ window.Album = (function () {
 
     function outils() {
       var mine = miens(), dispo = [], S = sparks(), $ = function (s) { return box.querySelector(s); };
+      if (parents()) mine = mine.filter(encoreLa);        // une uma transferee ne peut plus etre parent
       if (cur.filtre) mine.forEach(function (x) { var v = x.p[cur.filtre]; if (v && dispo.indexOf(v) < 0) dispo.push(v); });
       dispo.sort(function (a, b) { var o = Object.keys(N); return o.indexOf(a) - o.indexOf(b); });
       connus = [];
@@ -713,7 +717,7 @@ window.Album = (function () {
     }
     /* la liste des skills voulus pour ce qui est choisi, avec le nombre d'umas qui l'ont */
     function veut() {
-      var c = course(db, but), noms = {}, mine = miens(), b = box.querySelector(".veut"), t = [c ? c.nom + ", " + c.ou + (c.quand ? " (" + tr(c.quand, lang) + ")" : "") : ""].concat(["t", "d", "s"].filter(function (k) { return but[k] && (!c || k === "s"); }).map(function (k) { return spark(db, but[k]).n; })).filter(Boolean).join(" + ");
+      var c = course(db, but), noms = {}, mine = miens().filter(encoreLa), b = box.querySelector(".veut"), t = [c ? c.nom + ", " + c.ou + (c.quand ? " (" + tr(c.quand, lang) + ")" : "") : ""].concat(["t", "d", "s"].filter(function (k) { return but[k] && (!c || k === "s"); }).map(function (k) { return spark(db, but[k]).n; })).filter(Boolean).join(" + ");
       Object.keys(Object.assign({}, (db.voulus || {}).s, c && c.s)).forEach(function (k) {
         var w = voulu(k, db, but), s = spark(db, k), n = s.n.replace(/ [○◎]$| \+$/, "").replace("Spirit: ", "Spirit "); if (w.n < 2 || !w.sur) return;
         var o = noms[n] = noms[n] || { n: s.n.replace(/ [○◎]$| \+$/, ""), f: s.f, w: w.n, ks: [] }; o.ks.push(k);
@@ -734,7 +738,7 @@ window.Album = (function () {
       var l = (seuls ? absents().map(function (p) { return { e: {}, p: p }; }) : mine).filter(function (x) {
         if (f && x.p[cur.filtre] !== f) return false;
         if (!S) return !q || nomme(x.p, q);
-        if (E && chara(x.p.id) === chara(E.id)) return false;
+        if (parents() && !encoreLa(x) || E && chara(x.p.id) === chara(E.id)) return false;
         if (parents() && but.stat && !estUne(lignee(x.e, db), but.stat)) return false;
         if (c.ks.length && meilleur(lignee(x.e, db), c.ks) >= (c.min || 1)) return !sp || !q || nomme(x.p, q);
         return !sp && (!q || !!c.mot && nomme(x.p, c.mot));
